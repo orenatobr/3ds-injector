@@ -39,6 +39,12 @@ internal static class UiSelfTest
             await Pump();
             Check("starts unable to build", !w.CanBuild && w.Hint.Contains("choose a ROM"));
             Check("no template at the start", !w.TemplateChosen);
+            await w.LoadRomAsync(gba);
+            w.SetOutput(Path.Combine(dir, "own", "no-template.cia"));
+            await Task.Delay(500); await Pump();
+            Check("GBA is ready without a template", w.CanBuild);
+            var ownBase = await w.BuildAsync();
+            Check("GBA CIA written on the app's own base", ownBase is not null && Ncch.Parse(Cia.Parse(File.ReadAllBytes(ownBase.Path)).Content).ProductCode == "AGB-P-ABCD");
             await w.FindTemplateAsync([dir]);
             Check("the template is found by itself in a GBA folder", w.TemplateChosen);
             await w.LoadRomAsync(gba);
@@ -55,6 +61,7 @@ internal static class UiSelfTest
             Shot(w, "gba-done");
             Check("GBA CIA written", gbaResult is not null && File.Exists(gbaResult.Path) && Cia.Parse(File.ReadAllBytes(gbaResult.Path)).TitleId != 0);
 
+            w.ClearTemplate();   // an N64 title needs no template: the app draws its own look
             w.Pick(GameSystem.N64);
             await Pump();
             Check("mode switch clears the form", !w.CanBuild);
@@ -67,7 +74,7 @@ internal static class UiSelfTest
             Check("N64 ready to build", w.CanBuild);
             Shot(w, "n64-ready");
             var n64Result = await w.BuildAsync();
-            Check("N64 CIA written", n64Result is not null && Ncch.Parse(Cia.Parse(File.ReadAllBytes(n64Result.Path)).Content).ExeFs.Get("banner").Length > 0);
+            Check("N64 CIA written without a template", n64Result is not null && Ncch.Parse(Cia.Parse(File.ReadAllBytes(n64Result.Path)).Content).ExeFs.Get("banner").Length > 0);
 
             w.SetOutput(n64);
             await Pump();

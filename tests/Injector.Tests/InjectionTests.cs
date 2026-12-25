@@ -100,6 +100,38 @@ public class InjectionTests
     }
 
     [Fact]
+    public void N64_job_without_a_template_draws_the_apps_own_look_with_its_own_sound()
+    {
+        using var d = new TempDir();
+        var r = Injection.RunN64(new N64Request { RomPath = d.File("G (USA).z64", Fixtures.N64Rom(0x10000)), OutputPath = d.File("n.cia"), Title = "My Game", Year = "1999", Picture = Png() });
+        var n = Ncch.Parse(Cia.Parse(File.ReadAllBytes(r.Path)).Content);
+        var b = Banner.Parse(n.ExeFs.Get("banner"));
+        Assert.Equal("CWAV", System.Text.Encoding.ASCII.GetString(b.Sound, 0, 4));
+        Assert.NotEqual(Synthetic.VcBanner().Sound, b.Sound);                       // the app's jingle, not a template's
+        Assert.False(VcStyle.Supports(b));                                          // a flat picture on the plain model
+        Assert.Equal("My Game", Smdh.ShortName(n.ExeFs.Get("icon")));
+        Verify.Ncch(Cia.Parse(File.ReadAllBytes(r.Path)).Content);
+    }
+
+    [Fact]
+    public void Gba_job_without_a_template_uses_the_apps_own_base_and_look()
+    {
+        using var d = new TempDir();
+        var r = Injection.RunGba(new GbaRequest { RomPath = d.File("g.gba", Fixtures.GbaRom(2 << 20, "OWN", "QRST", "SRAM_V113")), OutputPath = d.File("g.cia"), Title = "Own Base", Picture = Png() });
+        var cia = Cia.Parse(File.ReadAllBytes(r.Path));
+        Verify.Ncch(cia.Content);
+        Verify.Tmd(File.ReadAllBytes(r.Path), cia.Tmd, cia.Content);
+        var n = Ncch.Parse(cia.Content);
+        var code = n.ExeFs.Get(".code");
+        Assert.Equal((2 << 20) + 864, code.Length);
+        Assert.Equal((byte)GbaSave.Sram, code[code.Length - 864 + 8]);
+        Assert.Equal("AGB-P-QRST", n.ProductCode);
+        Assert.Equal(TitleIds.Make(0x0004000000000000, r.UniqueId), cia.TitleId);
+        Assert.False(VcStyle.Supports(Banner.Parse(n.ExeFs.Get("banner"))));    // the own look, not a template's model
+        Assert.Equal(0x30000u, TitleIds.SaveDataSize(n.ExHeader));
+    }
+
+    [Fact]
     public void Template_inspection_accepts_vc_templates_only()
     {
         using var d = new TempDir();

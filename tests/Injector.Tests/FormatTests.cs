@@ -183,6 +183,25 @@ public class FormatTests
     }
 
     [Fact]
+    public void The_apps_own_icon_and_banner_have_the_sizes_the_console_wants_and_the_bevel()
+    {
+        using var pic = new SKBitmap(320, 240);
+        using (var c = new SKCanvas(pic)) c.Clear(SKColors.Lime);
+        using var icon = Styles.Icon(pic);
+        Assert.Equal((48, 48), (icon.Width, icon.Height));
+        Assert.Equal(new SKColor(255, 250, 255), icon.GetPixel(0, 0));
+        Assert.InRange(icon.GetPixel(24, 24).Green, 240, 255);
+        using var banner = Styles.Banner(pic, "A Very Long Title That Has To Shrink To Fit The Plate", "1999", "N64", green: true);
+        Assert.Equal((256, 128), (banner.Width, banner.Height));
+        Assert.InRange(banner.GetPixel(128, 50).Green, 240, 255);                     // the picture in its frame
+        Assert.Equal(new SKColor(52, 158, 78), banner.GetPixel(66 + 2, 40));          // the green frame
+        using var gba = Styles.Banner(pic, "T", null, "GBA", green: false);
+        Assert.Equal(new SKColor(122, 92, 180), gba.GetPixel(66 + 2, 40));            // purple for GBA
+        var flat = Banner.FromImage(banner);
+        Assert.True(Lz11.Decompress(flat.Build(), 0x88).Length > 0);
+    }
+
+    [Fact]
     public void Vc_icon_puts_the_picture_on_the_black_square_of_the_template_frame()
     {
         using var frame = new SKBitmap(48, 48, SKColorType.Rgba8888, SKAlphaType.Unpremul);

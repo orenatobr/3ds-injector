@@ -1,5 +1,6 @@
 using System.Reflection;
 using Injector.Core.Formats;
+using SkiaSharp;
 
 namespace Injector.Core.Art;
 
@@ -48,6 +49,19 @@ public sealed class Banner(byte[] cgfx, byte[] sound)
         model.CopyTo(o, HeaderSize);
         Sound.CopyTo(o, soundAt);
         return o;
+    }
+
+    /// <summary>
+    /// The app's own banner: a flat picture on the plain model of bannertool (MIT) with the app's own jingle. Nothing of Nintendo's.
+    /// </summary>
+    /// <param name="picture">The 256x128 picture the HOME Menu shows (anything else is fitted to it).</param>
+    public static Banner FromImage(SKBitmap picture)
+    {
+        var model = new Cgfx(Resource("banner-model.cgfx"));
+        var tex = model.Textures()["COMMON1"];
+        using var fitted = Images.Fit(picture, tex.Width, tex.Height, new SKColor(225, 228, 233));
+        model.Replace(tex, Pica.Encode(fitted, tex.Format));
+        return new Banner(model.Data, Resource("jingle.bcwav"));
     }
 
     /// <summary>Reads an embedded resource of this assembly.</summary>

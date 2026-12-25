@@ -31,13 +31,13 @@
           <RadioButton Name="ModeGba" Classes="tile" GroupName="Mode" IsChecked="True">
             <StackPanel Spacing="2">
               <TextBlock Classes="label" Text="Game Boy Advance" />
-              <TextBlock Classes="sub" Text="Virtual Console title, injected into your GBA Virtual Console CIA" />
+              <TextBlock Classes="sub" Text="Virtual Console title, built on the app's own base or on a CIA of yours" />
             </StackPanel>
           </RadioButton>
           <RadioButton Name="ModeN64" Classes="tile" Margin="0" GroupName="Mode">
             <StackPanel Spacing="2">
               <TextBlock Classes="label" Text="Nintendo 64" />
-              <TextBlock Classes="sub" Text="One CIA per game, running on ctr64, with the Virtual Console banner and icon" />
+              <TextBlock Classes="sub" Text="One CIA per game, running on ctr64, in the Virtual Console look" />
             </StackPanel>
           </RadioButton>
         </UniformGrid>
@@ -110,7 +110,7 @@
             <StackPanel Spacing="12">
               <StackPanel Orientation="Horizontal" Spacing="10">
                 <Border Classes="stepnum"><TextBlock Text="2" /></Border>
-                <TextBlock Classes="h2" Text="GBA Virtual Console template" VerticalAlignment="Center" />
+                <TextBlock Name="TemplateTitle" Classes="h2" Text="GBA Virtual Console template" VerticalAlignment="Center" />
               </StackPanel>
               <TextBlock Name="TemplateHelp" Classes="sub" Text="Any GBA Virtual Console CIA with decrypted content, such as one you injected before. Every title gets its 3D banner, its sound and its icon frame, and for GBA the console side of the title, from this file. The app never changes it. Nothing from Nintendo is bundled with this app." />
               <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">

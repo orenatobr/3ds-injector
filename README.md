@@ -13,9 +13,10 @@ Menu like any other title. There is a macOS app (Apple silicon) and a Windows ex
   on the 3DS). The emulator is inside the app. The title behaves like a Virtual Console one: HOME button prompt, the notice on
   the bottom screen, and the same banner, sound and icon.
 
-Both need a **GBA Virtual Console CIA of yours as the template**. Every title, GBA or N64, gets the 3D banner, the sound and the
-icon frame of that file, with the game's picture and name on it, because those belong to Nintendo and are not shipped here. For
-GBA the template also provides the console side of the title.
+**Neither needs a file of yours.** Both can be made from the ROM alone: the app has its own base for a GBA Virtual Console title,
+and draws its own banner and icon in the Virtual Console look (a framed screen and a name plate on a flat model, the icon bevel, and
+its own jingle). With a **GBA Virtual Console CIA of yours as the template** (optional) the title is built on that known good one
+and gets its exact 3D banner, sound and icon frame, which belong to Nintendo and are not shipped here.
 
 The window layout, the install scripts and the packaging follow [TeconmoonWiiVCInjector](https://github.com/orenatobr/TeconmoonWiiVCInjector).
 
@@ -38,8 +39,10 @@ blocked by Gatekeeper; the command above avoids that. You can also take the file
 1. Pick **Game Boy Advance** or **Nintendo 64** at the top.
 2. Choose the ROM. The app fills in the name (edit it) and a title ID. The ID is derived from the ROM, so the same game always
    gets the same one and a new CIA replaces the old title instead of adding a copy.
-3. Choose the template CIA. Any GBA Virtual Console CIA with decrypted content works, for example one you made before with
-   another injector. The app never changes it, and it remembers the choice.
+3. Optionally a template CIA: the app looks for one by itself in Downloads, Documents and Desktop (a path with "gba" in it and
+   the AGB- product code of a GBA title) and remembers it. Choose one yourself if you want the exact Virtual Console look: any GBA
+   Virtual Console CIA with decrypted content works, for example one you made before with another injector or one from
+   `/cias/gba` on your 3DS. The app never changes it.
 4. Optionally a picture for the banner and the icon, and where to save. The preview shows the result.
 5. **Create CIA**. Copy the file to the console and install it with FBI.
 
@@ -55,15 +58,26 @@ blocked by Gatekeeper; the command above avoids that. You can also take the file
 N64 ROMs can be `.z64`, `.v64` or `.n64`. The 31 games the author had already installed keep their old title IDs, names and
 years, so reinstalling one replaces it.
 
+## A build with the template inside
+
+The template cannot be in the public files: it carries Nintendo's banner model, sound and code. For your own use you can build
+the app with your file embedded, and that build never asks for a template:
+
+    TEMPLATE="/path/to/your-gba-vc.cia" bash packaging/macos.sh      # or packaging/windows.sh
+
+Keep that build to yourself.
+
 ## Status
 
 What was checked, and how:
 
 - **GBA**: re-injecting the ROM of a real Virtual Console CIA into that same CIA reproduces it byte for byte (ExeFS, extended
-  header, NCCH, TMD, ticket, meta). Other ROMs, sizes and save types are covered by unit tests with made-up files. **No GBA CIA
-  from this app has been run on a console or in an emulator yet**: the 3DS GBA mode is not emulated by Azahar.
+  header, NCCH, TMD, ticket, meta). The app's own base, used without a template, rebuilds that same title's ROM and footer, its
+  extended header, its IDs and its flags byte for byte (the test compares them with the real CIA). Other ROMs, sizes and save types
+  are covered by unit tests with made-up files. **No GBA CIA from this app has been run on a console or in an emulator yet**: the 3DS
+  GBA mode is not emulated by Azahar, so treat the version without a template as experimental until it has been tried.
 - **N64**: re-injecting the ROM of a CIA that ran on a New 3DS reproduces it byte for byte. A CIA made from a different ROM was
-  installed in the Azahar emulator and rendered the game. The 69 unit tests, the self test of the engine and the headless self
+  installed in the Azahar emulator and rendered the game. The 76 unit tests, the self test of the engine and the headless self
   test of the window run on every build, on Linux, macOS and Windows.
 - **Windows**: the exe is built and self tested on a Windows runner in CI; it has not been opened on a desktop by hand.
 
@@ -104,6 +118,7 @@ template you choose is read only and never uploaded. The only network request is
 - gl91306, for ctr64, and the authors of Mupen64Plus-Next and GLideN64 beneath it.
 - 3DSGuy, for makerom and the documentation of the CIA formats, and the 3dbrew wiki.
 - TeconMoon and piratesephiroth, for the injector this window is modelled on.
+- Steveice10 and carstene1ns, for bannertool, whose plain banner model the app's own look uses (see [NOTICE.md](NOTICE.md)).
 - Avalonia and SkiaSharp.
 
 ## License

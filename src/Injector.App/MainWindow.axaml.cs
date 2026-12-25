@@ -103,7 +103,7 @@ public sealed partial class MainWindow : Window
             if (_templateOk) TemplateStatus.Text = $"Found by itself in {Path.GetDirectoryName(found)}. Browse if it is not the one you want. {TemplateStatus.Text}";
             return;
         }
-        SetStatus(TemplateDot, TemplateStatus, "warn", "Required: choose any GBA Virtual Console CIA of yours (for example one from /cias/gba on your 3DS). None was found in Downloads, Documents or Desktop.");
+        SetStatus(TemplateDot, TemplateStatus, "", "None found in Downloads, Documents or Desktop: the app's own base and look are used. Choose a GBA Virtual Console CIA of yours (for example one from /cias/gba on your 3DS) for the exact one.");
     }
 
     // ---- state helpers -------------------------------------------------------------------------------------------
@@ -150,6 +150,10 @@ public sealed partial class MainWindow : Window
         SavePanel.IsVisible = gba;
         N64Panel.IsVisible = !gba;
         GreenFrame.IsChecked = !gba;   // N64 titles get the green frame, GBA ones keep the template's colour
+        TemplateTitle.Text = "GBA Virtual Console CIA (optional)";
+        TemplateHelp.Text = gba
+            ? "Optional. With a GBA Virtual Console CIA of yours the title is built on that known good one and gets its exact 3D banner, sound and icon frame. Without it the app uses its own GBA base and draws a similar banner and icon, with its own jingle. The app never changes the file."
+            : "Optional. With a GBA Virtual Console CIA of yours the banner is the exact Virtual Console one (its 3D model, sound and icon frame). Without it the app draws a similar banner and icon of its own, with its own jingle. The app never changes the file.";
         RomBrowseText.Text = "Browse";
         SaveHint.Text = "";
         _loading = false;
@@ -337,7 +341,6 @@ public sealed partial class MainWindow : Window
         var problems = new List<string>();
         if (_romPath is null) problems.Add("choose a ROM");
         else if ((gba ? _gba : (object?)_n64) is null) problems.Add("choose a usable ROM");
-        if (!_templateOk) problems.Add("choose the GBA Virtual Console template");
         if (string.IsNullOrWhiteSpace(TitleBox.Text)) problems.Add("type a name");
         var idBad = IdAuto.IsChecked != true && ParsedId() is null;
         if (idBad) problems.Add("fix the title ID");
@@ -404,9 +407,9 @@ public sealed partial class MainWindow : Window
         });
     }
 
-    private Injection.ArtInputs? CurrentArt() => !_templateOk || _templatePath is null ? null : new()
+    private Injection.ArtInputs? CurrentArt() => new()
     {
-        System = Mode, Title = string.IsNullOrWhiteSpace(TitleBox.Text) ? "Game name" : TitleBox.Text!.Trim(), TemplatePath = _templatePath,
+        System = Mode, Title = string.IsNullOrWhiteSpace(TitleBox.Text) ? "Game name" : TitleBox.Text!.Trim(), TemplatePath = _templateOk ? _templatePath : null,
         Picture = _picture, Year = string.IsNullOrWhiteSpace(YearBox.Text) ? null : YearBox.Text!.Trim(), GreenFrame = GreenFrame.IsChecked == true,
     };
 
@@ -429,7 +432,7 @@ public sealed partial class MainWindow : Window
             {
                 var req = new GbaRequest
                 {
-                    RomPath = _romPath!, TemplatePath = _templatePath!, OutputPath = OutPath.Text!.Trim(), Title = title, UniqueId = id,
+                    RomPath = _romPath!, TemplatePath = _templateOk ? _templatePath : null, OutputPath = OutPath.Text!.Trim(), Title = title, UniqueId = id,
                     Save = ChosenSave, Picture = _picture, Year = year, GreenFrame = GreenFrame.IsChecked == true,
                 };
                 job = () => Injection.RunGba(req, log);
@@ -440,7 +443,7 @@ public sealed partial class MainWindow : Window
                 {
                     RomPath = _romPath!, OutputPath = OutPath.Text!.Trim(), Title = title, UniqueId = id, BigMemory = BigMem.IsChecked == true,
                     Settings = SettingsBox.Text is { Length: > 0 } s && s != N64Settings.Build() ? s.Replace("\r\n", "\n") : null,
-                    TemplatePath = _templatePath!, Picture = _picture, Year = year, GreenFrame = GreenFrame.IsChecked == true,
+                    TemplatePath = _templateOk ? _templatePath : null, Picture = _picture, Year = year, GreenFrame = GreenFrame.IsChecked == true,
                 };
                 job = () => Injection.RunN64(req, log);
             }
@@ -491,5 +494,6 @@ public sealed partial class MainWindow : Window
     internal bool UsePicture(byte[] data) { SetPicture(data, "test"); return _picture is not null; }
     internal void ClearPicture() => SetPicture(null, null);
     internal bool TemplateChosen => _templateOk;
+    internal void ClearTemplate() { _templatePath = null; _templateOk = false; TemplatePath.Text = ""; AfterEdit(); }
     internal bool IconShown => IconPreview.Source is not null && BannerPreview.Source is not null;
 }
