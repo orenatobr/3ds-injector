@@ -1,3 +1,4 @@
+using Injector.Core;
 using System.Text;
 using Injector.Core.Art;
 using Injector.Core.Formats;
@@ -130,20 +131,38 @@ public class FormatTests
     }
 
     [Fact]
-    public void Banner_default_model_roundtrips_through_the_cbmd_container_and_takes_a_picture()
+    public void Banner_roundtrips_through_the_cbmd_container_and_the_synthetic_model_is_editable()
     {
-        using var pic = new SKBitmap(320, 240);
-        using (var c = new SKCanvas(pic)) c.Clear(SKColors.Red);
-        var b = Banner.Simple(pic);
+        var b = Synthetic.VcBanner();
         var raw = b.Build();
         var back = Banner.Parse(raw);
         Assert.Equal(b.Cgfx, back.Cgfx);
         Assert.Equal(b.Sound, back.Sound);
         Assert.Equal("CWAV", Encoding.ASCII.GetString(back.Sound, 0, 4));
-        var tex = new Cgfx(back.Cgfx).Textures()["COMMON1"];
-        using var decoded = Pica.Decode(back.Cgfx, tex.Offset, tex.Width, tex.Height, tex.Format);
-        Assert.Equal(255, decoded.GetPixel(128, 64).Red);
+        var tex = new Cgfx(back.Cgfx).Textures();
+        Assert.Equal(["COMMON1", "COMMON2", "COMMON3"], tex.Keys.Order().ToArray());
+        Assert.Equal((128, 128, PicaFormat.Rgba8, 5), (tex["COMMON1"].Width, tex["COMMON1"].Height, tex["COMMON1"].Format, tex["COMMON1"].Mips));
+        Assert.True(VcStyle.Supports(back));
         Assert.Throws<InjectorException>(() => Banner.Parse(new byte[200]));
+        Assert.Null(Banner.TryParse(new byte[200]));
+    }
+
+    [Fact]
+    public void Vc_banner_swaps_the_pictures_and_keeps_the_template_sound_and_size()
+    {
+        var tpl = Synthetic.VcBanner();
+        using var shot = new SKBitmap(320, 240);
+        using (var c = new SKCanvas(shot)) c.Clear(SKColors.Red);
+        var built = VcStyle.Build(tpl, shot, "A Title", "1999", greenFrame: true);
+        Assert.Equal(tpl.Sound, built.Sound);
+        Assert.Equal(tpl.Cgfx.Length, built.Cgfx.Length);
+        var t = new Cgfx(built.Cgfx).Textures();
+        using var pic = Pica.Decode(built.Cgfx, t["COMMON1"].Offset, 128, 128, PicaFormat.Rgba8);
+        Assert.Equal(255, pic.GetPixel(64, 64).Red);         // the framed picture is in the middle
+        Assert.Equal(0, pic.GetPixel(2, 2).Alpha);            // and the corner is transparent
+        using var preview = VcStyle.Preview(built);
+        Assert.Equal((256, 192), (preview.Width, preview.Height));
+        Assert.NotEqual(tpl.Cgfx, built.Cgfx);
     }
 
     [Fact]
@@ -164,15 +183,18 @@ public class FormatTests
     }
 
     [Fact]
-    public void Styles_draw_icon_and_banner_picture_at_the_sizes_the_console_wants()
+    public void Vc_icon_puts_the_picture_on_the_black_square_of_the_template_frame()
     {
-        using var pic = new SKBitmap(320, 240);
-        using var icon = Styles.Icon(pic);
+        using var frame = new SKBitmap(48, 48, SKColorType.Rgba8888, SKAlphaType.Unpremul);
+        using (var c = new SKCanvas(frame)) c.Clear(new SKColor(180, 174, 180));
+        var smdh = Smdh.Build(Fixtures.Smdh(), "a", "b", "c", frame);
+        using var shot = new SKBitmap(320, 240);
+        using (var c = new SKCanvas(shot)) c.Clear(SKColors.Lime);
+        using var icon = VcStyle.Icon(smdh, shot);
         Assert.Equal((48, 48), (icon.Width, icon.Height));
-        using var banner = Styles.BannerPicture(pic, "Some Title: With A Very Long Subtitle That Needs Wrapping", "N64");
-        Assert.Equal((256, 128), (banner.Width, banner.Height));
-        Assert.Equal(new SKColor(255, 250, 255), icon.GetPixel(0, 0));      // the bevel of a Virtual Console icon
-        Assert.Equal(new SKColor(0, 0, 0), icon.GetPixel(10, 6));           // black above the 4:3 picture
+        Assert.InRange(icon.GetPixel(24, 24).Green, 240, 255);   // the picture
+        Assert.Equal(new SKColor(0, 0, 0), icon.GetPixel(24, 6)); // black above it
+        Assert.InRange(icon.GetPixel(1, 24).Red, 170, 190);       // the template's frame
     }
 
     [Fact]

@@ -6,21 +6,12 @@ using SkiaSharp;
 
 namespace Injector.Core;
 
-/// <summary>How the HOME Menu icon and banner are drawn.</summary>
-public enum ArtStyle
-{
-    /// <summary>The app's own flat design; needs nothing from the user.</summary>
-    Simple,
-    /// <summary>The 3D Virtual Console look, taken from the user's GBA Virtual Console template.</summary>
-    VirtualConsole,
-}
-
 /// <summary>Everything needed to make a GBA Virtual Console CIA.</summary>
 public sealed class GbaRequest
 {
     /// <summary>Path of the <c>.gba</c> ROM.</summary>
     public required string RomPath { get; init; }
-    /// <summary>Path of the user's GBA Virtual Console template CIA.</summary>
+    /// <summary>Path of the user's GBA Virtual Console template CIA: the console side of the title, its banner, sound and icon frame.</summary>
     public required string TemplatePath { get; init; }
     /// <summary>Where the CIA is written.</summary>
     public required string OutputPath { get; init; }
@@ -30,13 +21,11 @@ public sealed class GbaRequest
     public uint? UniqueId { get; init; }
     /// <summary>Save hardware; <c>null</c> detects it.</summary>
     public GbaSave? Save { get; init; }
-    /// <summary>Icon and banner style.</summary>
-    public ArtStyle Style { get; init; } = ArtStyle.VirtualConsole;
     /// <summary>Title screen or box art; <c>null</c> draws a placeholder.</summary>
     public byte[]? Picture { get; init; }
-    /// <summary>Release year for the banner plate (VC style).</summary>
+    /// <summary>Release year for the banner plate.</summary>
     public string? Year { get; init; }
-    /// <summary>Recolour the VC frame green instead of the template's purple.</summary>
+    /// <summary>Recolour the frame of the banner model green instead of the template's purple.</summary>
     public bool GreenFrame { get; init; }
     /// <summary>Publisher line of the SMDH.</summary>
     public string Publisher { get; init; } = "Game Boy Advance";
@@ -47,6 +36,8 @@ public sealed class N64Request
 {
     /// <summary>Path of the ROM (.z64, .v64 or .n64).</summary>
     public required string RomPath { get; init; }
+    /// <summary>Path of the user's GBA Virtual Console template CIA: it provides the banner model, the sound and the icon frame.</summary>
+    public required string TemplatePath { get; init; }
     /// <summary>Where the CIA is written.</summary>
     public required string OutputPath { get; init; }
     /// <summary>Game name for the HOME Menu.</summary>
@@ -57,15 +48,11 @@ public sealed class N64Request
     public bool BigMemory { get; init; }
     /// <summary>Per-game settings; <c>null</c> uses the recommended ones.</summary>
     public string? Settings { get; init; }
-    /// <summary>Icon and banner style.</summary>
-    public ArtStyle Style { get; init; } = ArtStyle.Simple;
-    /// <summary>Optional GBA Virtual Console template, needed only for <see cref="ArtStyle.VirtualConsole"/>.</summary>
-    public string? VcTemplatePath { get; init; }
     /// <summary>Title screen or box art; <c>null</c> draws a placeholder.</summary>
     public byte[]? Picture { get; init; }
-    /// <summary>Release year for the banner plate (VC style).</summary>
+    /// <summary>Release year for the banner plate.</summary>
     public string? Year { get; init; }
-    /// <summary>Recolour the VC frame green.</summary>
+    /// <summary>Recolour the frame of the banner model green (the N64 colour).</summary>
     public bool GreenFrame { get; init; } = true;
 }
 
@@ -101,18 +88,30 @@ public static class Injection
     public static uint SuggestN64Id(byte[] bigEndianRom) =>
         N64Catalog.Known.TryGetValue(N64RomInfo.Read(bigEndianRom).Crc, out var k) ? k.UniqueId : SuggestId(bigEndianRom, N64IdFirst, N64IdLast);
 
-    /// <summary>Checks a GBA template and tells what the UI needs to know about it.</summary>
-    /// <returns>A short description, and whether the VC art style works with it.</returns>
-    /// <exception cref="InjectorException">The file is not a usable template.</exception>
-    public static (string Description, bool SupportsVcArt) InspectGbaTemplate(string path)
+    /// <summary>
+    /// Checks a GBA Virtual Console template: its code must be a ROM followed by the 864 byte footer, and its banner the standard
+    /// model whose pictures the app replaces.
+    /// </summary>
+    /// <returns>A short description of the template.</returns>
+    /// <exception cref="InjectorException">The file cannot be used as a template.</exception>
+    public static string InspectTemplate(string path)
     {
-        var cia = Cia.Parse(ReadFile(path));
-        var n = Ncch.Parse(cia.Content);
+        var n = ReadTemplate(path);
         var code = n.ExeFs.Get(".code");
         if (code.Length < GbaInjector.FooterSize + (1 << 20) || Bin.U32(code, code.Length - GbaInjector.FooterSize + 4) + (long)GbaInjector.FooterSize != code.Length)
             throw new InjectorException("That CIA is not a GBA Virtual Console title (its code is not a ROM followed by the 864 byte footer).");
-        var vc = Banner.TryParse(n.ExeFs.Get("banner")) is { } b && VcStyle.Supports(b);
-        return ($"{Smdh.ShortName(n.ExeFs.Get("icon"))} ({n.ProductCode})", vc);
+        VcBanner(n);
+        return $"{Smdh.ShortName(n.ExeFs.Get("icon"))} ({n.ProductCode})";
+    }
+
+    private static Ncch ReadTemplate(string path) => Ncch.Parse(Cia.Parse(ReadFile(path)).Content);
+
+    private static Banner VcBanner(Ncch template)
+    {
+        var banner = Banner.TryParse(template.ExeFs.Get("banner"));
+        if (banner is null || !VcStyle.Supports(banner))
+            throw new InjectorException("The banner of that template is not the standard GBA Virtual Console one (a 3D model with the two pictures the app replaces).");
+        return banner;
     }
 
     /// <summary>What the art needs; the same inputs drive the preview and the real build.</summary>
@@ -122,16 +121,14 @@ public static class Injection
         public required GameSystem System { get; init; }
         /// <summary>Game name.</summary>
         public required string Title { get; init; }
-        /// <summary>Icon and banner style.</summary>
-        public ArtStyle Style { get; init; }
+        /// <summary>The GBA Virtual Console template.</summary>
+        public required string TemplatePath { get; init; }
         /// <summary>Title screen or box art; <c>null</c> draws a placeholder.</summary>
         public byte[]? Picture { get; init; }
-        /// <summary>Release year for the plate (VC style).</summary>
+        /// <summary>Release year for the plate.</summary>
         public string? Year { get; init; }
-        /// <summary>Recolour the VC frame green.</summary>
+        /// <summary>Recolour the frame green.</summary>
         public bool GreenFrame { get; init; }
-        /// <summary>The GBA Virtual Console template (required for GBA, optional for N64 and then only used by the VC style).</summary>
-        public string? TemplatePath { get; init; }
         /// <summary>Publisher line.</summary>
         public string? Publisher { get; init; }
     }
@@ -141,58 +138,27 @@ public static class Injection
     /// <param name="Banner">The banner bytes.</param>
     /// <param name="Icon">48x48 icon, for preview.</param>
     /// <param name="BannerPreview">The banner's pictures, for preview.</param>
-    /// <param name="Notes">Fallbacks that were taken.</param>
-    public sealed record ArtSet(byte[] Smdh, byte[] Banner, SKBitmap Icon, SKBitmap BannerPreview, IReadOnlyList<string> Notes) : IDisposable
+    public sealed record ArtSet(byte[] Smdh, byte[] Banner, SKBitmap Icon, SKBitmap BannerPreview) : IDisposable
     {
         /// <summary>Frees the bitmaps.</summary>
         public void Dispose() { Icon.Dispose(); BannerPreview.Dispose(); }
     }
 
-    /// <summary>Draws the icon and banner.</summary>
-    /// <exception cref="InjectorException">The picture or the template cannot be read.</exception>
+    /// <summary>Draws the icon and the banner with the template's frame, 3D model and sound.</summary>
+    /// <exception cref="InjectorException">The picture or the template cannot be used.</exception>
     public static ArtSet MakeArt(ArtInputs a)
     {
-        var notes = new List<string>();
+        var tpl = ReadTemplate(a.TemplatePath);
+        var tplBanner = VcBanner(tpl);
         var gba = a.System == GameSystem.Gba;
-        Ncch? tpl = null;
-        if (a.TemplatePath is not null && (gba || a.Style == ArtStyle.VirtualConsole))
-        {
-            try { tpl = Ncch.Parse(Cia.Parse(ReadFile(a.TemplatePath)).Content); }
-            catch (InjectorException) when (!gba) { }
-        }
-        var baseSmdh = gba ? tpl!.ExeFs.Get("icon") : Ncch.Parse(Cia.Parse(N64Injector.BuiltInTemplate()).Content).ExeFs.Get("icon");
-        var vcBanner = tpl is null ? null : Banner.TryParse(tpl.ExeFs.Get("banner"));
-        var style = a.Style;
-        if (style == ArtStyle.VirtualConsole && (vcBanner is null || !VcStyle.Supports(vcBanner)))
-        {
-            style = ArtStyle.Simple;
-            notes.Add(gba
-                ? "The template's banner is not the standard GBA Virtual Console one, so the simple style was used."
-                : "The Virtual Console style needs a GBA Virtual Console template, which was missing or not usable; the simple style was used.");
-        }
-        var publisher = a.Publisher ?? (gba ? "Game Boy Advance" : $"Nintendo 64 (ctr64 {Ctr64Version})");
+        var baseSmdh = gba ? tpl.ExeFs.Get("icon") : Ncch.Parse(Cia.Parse(N64Injector.BuiltInTemplate()).Content).ExeFs.Get("icon");
         using var shot = Picture(a.Picture, gba ? "GBA" : "N64");
-        SKBitmap icon, preview;
-        byte[] banner;
-        if (style == ArtStyle.VirtualConsole)
-        {
-            icon = VcStyle.Icon(tpl!.ExeFs.Get("icon"), shot);
-            var b = VcStyle.Build(vcBanner!, shot, a.Title, a.Year, a.GreenFrame);
-            banner = b.Build();
-            preview = VcStyle.Preview(b);
-        }
-        else
-        {
-            icon = Styles.Icon(shot);
-            preview = Styles.BannerPicture(shot, a.Title, gba ? "GBA" : "N64");
-            banner = Banner.Simple(preview).Build();
-        }
-        var smdh = Smdh.Build(baseSmdh, a.Title, a.Title, publisher, icon);
-        return new ArtSet(smdh, banner, icon, preview, notes);
+        var icon = VcStyle.Icon(tpl.ExeFs.Get("icon"), shot);
+        var banner = VcStyle.Build(tplBanner, shot, a.Title, a.Year, a.GreenFrame);
+        var preview = VcStyle.Preview(banner);
+        var smdh = Smdh.Build(baseSmdh, a.Title, a.Title, a.Publisher ?? (gba ? "Game Boy Advance" : $"Nintendo 64 (ctr64 {Ctr64Version})"), icon);
+        return new ArtSet(smdh, banner.Build(), icon, preview);
     }
-
-    private static ArtInputs ArtOf(GameSystem system, string title, ArtStyle style, byte[]? picture, string? year, bool green, string? template) =>
-        new() { System = system, Title = title, Style = style, Picture = picture, Year = year, GreenFrame = green, TemplatePath = template };
 
     /// <summary>Makes a GBA Virtual Console CIA.</summary>
     /// <exception cref="InjectorException">An input is unusable; the message says which.</exception>
@@ -203,13 +169,14 @@ public static class Injection
         var info = GbaRomInfo.Read(rom);
         log?.Report("Reading the template");
         var templateBytes = ReadFile(r.TemplatePath);
-        _ = Ncch.Parse(Cia.Parse(templateBytes).Content);
         var notes = new List<string>();
         if (info.SaveSizeIsGuess && r.Save is null) notes.Add("This game uses EEPROM and the file does not say whether it is 8 or 64 KiB. 8 KiB was assumed: if saving fails, choose EEPROM 64 KiB.");
 
         log?.Report("Drawing the icon and banner");
-        using var art = MakeArt(ArtOf(GameSystem.Gba, r.Title, r.Style, r.Picture, r.Year, r.GreenFrame, r.TemplatePath));
-        notes.AddRange(art.Notes);
+        using var art = MakeArt(new ArtInputs
+        {
+            System = GameSystem.Gba, Title = r.Title, TemplatePath = r.TemplatePath, Picture = r.Picture, Year = r.Year, GreenFrame = r.GreenFrame, Publisher = r.Publisher,
+        });
 
         var id = r.UniqueId ?? SuggestId(rom, GbaIdFirst, GbaIdLast);
         log?.Report("Building the CIA");
@@ -226,8 +193,10 @@ public static class Injection
         var z64 = N64RomInfo.ToBigEndian(rom);
 
         log?.Report("Drawing the icon and banner");
-        using var art = MakeArt(ArtOf(GameSystem.N64, r.Title, r.Style, r.Picture, r.Year, r.GreenFrame, r.VcTemplatePath));
-        var notes = new List<string>(art.Notes);
+        using var art = MakeArt(new ArtInputs
+        {
+            System = GameSystem.N64, Title = r.Title, TemplatePath = r.TemplatePath, Picture = r.Picture, Year = r.Year, GreenFrame = r.GreenFrame,
+        });
 
         var id = r.UniqueId ?? SuggestN64Id(z64);
         log?.Report("Building the CIA");
@@ -236,7 +205,7 @@ public static class Injection
             UniqueId = id, Title = r.Title, RomName = Path.GetFileNameWithoutExtension(r.RomPath),
             BigMemory = r.BigMemory, Settings = r.Settings, Smdh = art.Smdh, Banner = art.Banner,
         });
-        return Write(r.OutputPath, r.RomPath, null, cia, id, notes, log);
+        return Write(r.OutputPath, r.RomPath, r.TemplatePath, cia, id, [], log);
     }
 
     private static SKBitmap Picture(byte[]? data, string tag)
@@ -260,11 +229,11 @@ public static class Injection
         }
     }
 
-    private static InjectionResult Write(string output, string rom, string? template, byte[] cia, uint id, List<string> notes, IProgress<string>? log)
+    private static InjectionResult Write(string output, string rom, string template, byte[] cia, uint id, List<string> notes, IProgress<string>? log)
     {
         var full = Path.GetFullPath(output);
-        foreach (var input in new[] { rom, template }.Where(p => p is not null))
-            if (string.Equals(full, Path.GetFullPath(input!), StringComparison.OrdinalIgnoreCase))
+        foreach (var input in new[] { rom, template })
+            if (string.Equals(full, Path.GetFullPath(input), StringComparison.OrdinalIgnoreCase))
                 throw new InjectorException("The output file would overwrite an input file; choose another name.");
         log?.Report($"Writing {Path.GetFileName(full)}");
         try

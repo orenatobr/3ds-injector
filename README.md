@@ -8,12 +8,14 @@ Menu like any other title. There is a macOS app (Apple silicon) and a Windows ex
 ![NewerSuperUltimateInjector, Game Boy Advance mode](docs/screenshots/gba.png)
 
 - **Game Boy Advance** uses the Virtual Console method of [New Super Ultimate Injector](https://gamebrew.org/wiki/New_Super_Ultimate_Injector_3DS)
-  (Asdolo): the ROM goes into a Virtual Console GBA title, so the 3DS runs it with its own GBA hardware mode. You give the app
-  a GBA Virtual Console CIA of yours as the template, because the console side of that title belongs to Nintendo and is not
-  shipped here.
+  (Asdolo): the ROM goes into a Virtual Console GBA title, so the 3DS runs it with its own GBA hardware mode.
 - **Nintendo 64** makes one CIA per game that runs on [ctr64](https://github.com/gl91306/ctr64) (Mupen64Plus-Next and GLideN64
-  on the 3DS). The emulator is inside the app, so a ROM is all you need. It follows the way the 3DS Virtual Console titles look
-  and behave: banner, sound, HOME button prompt and the notice on the bottom screen.
+  on the 3DS). The emulator is inside the app. The title behaves like a Virtual Console one: HOME button prompt, the notice on
+  the bottom screen, and the same banner, sound and icon.
+
+Both need a **GBA Virtual Console CIA of yours as the template**. Every title, GBA or N64, gets the 3D banner, the sound and the
+icon frame of that file, with the game's picture and name on it, because those belong to Nintendo and are not shipped here. For
+GBA the template also provides the console side of the title.
 
 The window layout, the install scripts and the packaging follow [TeconmoonWiiVCInjector](https://github.com/orenatobr/TeconmoonWiiVCInjector).
 
@@ -36,9 +38,9 @@ blocked by Gatekeeper; the command above avoids that. You can also take the file
 1. Pick **Game Boy Advance** or **Nintendo 64** at the top.
 2. Choose the ROM. The app fills in the name (edit it) and a title ID. The ID is derived from the ROM, so the same game always
    gets the same one and a new CIA replaces the old title instead of adding a copy.
-3. GBA only: choose the template CIA. Any GBA Virtual Console CIA with decrypted content works, for example one you made
-   before with another injector. The app never changes it, and it remembers the choice.
-4. Pick the look of the icon and banner (below), optionally a picture, and where to save.
+3. Choose the template CIA. Any GBA Virtual Console CIA with decrypted content works, for example one you made before with
+   another injector. The app never changes it, and it remembers the choice.
+4. Optionally a picture for the banner and the icon, and where to save. The preview shows the result.
 5. **Create CIA**. Copy the file to the console and install it with FBI.
 
 | Option | Where | What it does |
@@ -46,9 +48,9 @@ blocked by Gatekeeper; the command above avoids that. You can also take the file
 | Save memory | GBA | Detected from the ROM (SRAM, EEPROM, Flash, clock). EEPROM games do not say if they have 8 or 64 KiB, so 8 KiB is assumed; if saving fails, choose 64 KiB. |
 | 178 MB memory mode | N64 | New 3DS only. ctr64 recommends it for 64 MiB games such as Conker's Bad Fur Day and Pokémon Stadium 2. Checked for you when the ROM is 64 MiB. |
 | Game settings | N64 | `settings.txt` of the game: filter, frame skip, button map and the rest. ctr64 also edits it from its own menu on the console. |
-| Built in | both | The Virtual Console icon frame (the same bevel GBA and N64 titles have on the HOME Menu) with the game's picture, and a flat banner. Needs nothing. |
-| Virtual Console, 3D banner | both | The 3D banner and sound of your GBA template, with the game's picture and name plate, and the template's own icon frame. Optional green frame. Chosen for you when a saved template supports it. |
-| Picture | both | A title screen or box art in PNG or JPEG. **Download** looks the ROM's file name up in [libretro-thumbnails](https://github.com/libretro-thumbnails) on GitHub, only when you press it. |
+| Green frame | both | Recolours the frame of the 3D banner from the template's purple to green. On by default for N64, off for GBA. |
+| Year | both | Written on the banner plate ("Released: 1998"). Filled in for the games the author already had. |
+| Picture | both | A title screen or box art in PNG or JPEG; without one a placeholder is drawn. **Download** looks the ROM's file name up in [libretro-thumbnails](https://github.com/libretro-thumbnails) on GitHub, only when you press it. |
 
 N64 ROMs can be `.z64`, `.v64` or `.n64`. The 31 games the author had already installed keep their old title IDs, names and
 years, so reinstalling one replaces it.
@@ -71,7 +73,7 @@ forwarders of New Super Ultimate Injector; nor the other systems it supports (NE
 ## What is inside
 
 - `src/Injector.Core`: everything that makes a CIA, in plain C# with no native tools: NCCH, ExeFS, RomFS (the IVFC hash tree),
-  CIA with ticket and TMD, SMDH, the LZ11 compression and CGFX textures of banners, the GBA footer, the ctr64 template. The
+  CIA with ticket and TMD, SMDH, the LZ11 compression and CGFX textures of banners, the Virtual Console art, the GBA footer, the ctr64 template. The
   hashes are checked in the tests by a second, independent implementation.
 - `src/Injector.App`: the Avalonia window.
 - `ctr64/`: the ctr64 patch, the script that rebuilds the emulator, and the notes on the GPL source. See [ctr64/README.md](ctr64/README.md).
@@ -102,7 +104,6 @@ template you choose is read only and never uploaded. The only network request is
 - gl91306, for ctr64, and the authors of Mupen64Plus-Next and GLideN64 beneath it.
 - 3DSGuy, for makerom and the documentation of the CIA formats, and the 3dbrew wiki.
 - TeconMoon and piratesephiroth, for the injector this window is modelled on.
-- Steveice10 and carstene1ns, for bannertool, whose plain banner model the built-in style uses (see [NOTICE.md](NOTICE.md)).
 - Avalonia and SkiaSharp.
 
 ## License

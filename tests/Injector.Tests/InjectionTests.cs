@@ -30,12 +30,12 @@ public class InjectionTests
     }
 
     [Fact]
-    public void Gba_job_writes_a_valid_cia_with_a_stable_id_and_reports_guesses()
+    public void Gba_job_writes_a_valid_cia_with_a_stable_id_the_vc_banner_and_reports_guesses()
     {
         using var d = new TempDir();
         var rom = d.File("game.gba", Fixtures.GbaRom(2 << 20, "G", "AAAA", "EEPROM_V124"));
         var tpl = d.File("tpl.cia", Fixtures.GbaTemplate());
-        GbaRequest Req(string name) => new() { RomPath = rom, TemplatePath = tpl, OutputPath = d.File(name), Title = "My Game", Style = ArtStyle.Simple, Picture = Png() };
+        GbaRequest Req(string name) => new() { RomPath = rom, TemplatePath = tpl, OutputPath = d.File(name), Title = "My Game", Picture = Png(), Year = "2001" };
         var a = Injection.RunGba(Req("out/a.cia"));
         var b = Injection.RunGba(Req("b.cia"));
         Assert.Equal(a.UniqueId, b.UniqueId);
@@ -43,21 +43,26 @@ public class InjectionTests
         Assert.Contains(a.Notes, n => n.Contains("EEPROM"));
         var cia = Cia.Parse(File.ReadAllBytes(a.Path));
         Verify.Ncch(cia.Content);
+        var n = Ncch.Parse(cia.Content);
         Assert.Equal(TitleIds.Make(0x0004000000000000, a.UniqueId), cia.TitleId);
-        Assert.Equal("My Game", Smdh.ShortName(Ncch.Parse(cia.Content).ExeFs.Get("icon")));
+        Assert.Equal("My Game", Smdh.ShortName(n.ExeFs.Get("icon")));
+        var banner = Banner.Parse(n.ExeFs.Get("banner"));
+        Assert.Equal(Synthetic.VcBanner().Sound, banner.Sound);
+        Assert.NotEqual(Synthetic.VcBanner().Cgfx, banner.Cgfx);
         Assert.False(File.Exists(a.Path + ".part"));
     }
 
     [Fact]
-    public void Gba_vc_style_falls_back_to_simple_when_the_template_banner_is_not_the_standard_one()
+    public void A_template_without_the_standard_banner_is_refused_with_a_message()
     {
         using var d = new TempDir();
-        var r = Injection.RunGba(new GbaRequest
+        var plain = Synthetic.Application(0x0004000000ABCD00, [(".code", Ncch.Parse(Cia.Parse(Fixtures.GbaTemplate()).Content).ExeFs.Get(".code")), ("banner", new byte[300]), ("icon", Fixtures.Smdh())],
+            RomFsBuilder.Build([("a", [1])]), false, "AGB-P-TEST");
+        var e = Assert.Throws<InjectorException>(() => Injection.RunGba(new GbaRequest
         {
-            RomPath = d.File("g.gba", Fixtures.GbaRom(1 << 20)), TemplatePath = d.File("t.cia", Fixtures.GbaTemplate()),
-            OutputPath = d.File("o.cia"), Title = "T", Style = ArtStyle.VirtualConsole,
-        });
-        Assert.Contains(r.Notes, n => n.Contains("simple style"));
+            RomPath = d.File("g.gba", Fixtures.GbaRom(1 << 20)), TemplatePath = d.File("t.cia", plain), OutputPath = d.File("o.cia"), Title = "T",
+        }));
+        Assert.Contains("standard GBA Virtual Console", e.Message);
     }
 
     [Fact]
@@ -67,38 +72,40 @@ public class InjectionTests
         var rom = d.File("g.gba", Fixtures.GbaRom(1 << 20));
         var tpl = d.File("t.cia", Fixtures.GbaTemplate());
         Assert.Contains("overwrite", Assert.Throws<InjectorException>(() =>
-            Injection.RunGba(new GbaRequest { RomPath = rom, TemplatePath = tpl, OutputPath = tpl, Title = "T", Style = ArtStyle.Simple })).Message);
+            Injection.RunGba(new GbaRequest { RomPath = rom, TemplatePath = tpl, OutputPath = tpl, Title = "T" })).Message);
         Assert.Contains("Could not read", Assert.Throws<InjectorException>(() =>
             Injection.RunGba(new GbaRequest { RomPath = d.File("missing.gba"), TemplatePath = tpl, OutputPath = d.File("o.cia"), Title = "T" })).Message);
         Assert.Throws<InjectorException>(() =>
-            Injection.RunGba(new GbaRequest { RomPath = rom, TemplatePath = tpl, OutputPath = d.File("o.cia"), Title = "T", Style = ArtStyle.Simple, Picture = [1, 2, 3] }));
+            Injection.RunGba(new GbaRequest { RomPath = rom, TemplatePath = tpl, OutputPath = d.File("o.cia"), Title = "T", Picture = [1, 2, 3] }));
     }
 
     [Fact]
-    public void N64_job_builds_a_cia_in_the_n64_id_range_and_vc_style_without_a_template_falls_back()
+    public void N64_job_builds_a_cia_in_the_n64_id_range_with_the_template_banner_and_green_frame()
     {
         using var d = new TempDir();
         var rom = d.File("Some Game (USA).z64", Fixtures.N64Rom(0x10000));
-        var r = Injection.RunN64(new N64Request { RomPath = rom, OutputPath = d.File("n.cia"), Title = "Some Game", Style = ArtStyle.VirtualConsole, BigMemory = true });
+        var r = Injection.RunN64(new N64Request { RomPath = rom, TemplatePath = d.File("t.cia", Fixtures.GbaTemplate()), OutputPath = d.File("n.cia"), Title = "Some Game", BigMemory = true });
         Assert.InRange(r.UniqueId, Injection.N64IdFirst, Injection.N64IdLast);
-        Assert.Contains(r.Notes, n => n.Contains("Virtual Console style needs"));
+        Assert.Empty(r.Notes);
         var cia = Cia.Parse(File.ReadAllBytes(r.Path));
         var n = Ncch.Parse(cia.Content);
         Verify.Ncch(cia.Content);
         Assert.Equal(2, n.ExHeader[0x20D] & 0xF);
         Assert.Contains(RomFsBuilder.Read(n.RomFs), f => f.Path == "game/Some Game (USA).z64");
         Assert.Contains("Nintendo 64 (ctr64", System.Text.Encoding.Unicode.GetString(n.ExeFs.Get("icon"), 8 + 0x200 + 0x180, 80));
+        var b = Banner.Parse(n.ExeFs.Get("banner"));
+        Assert.Equal(Synthetic.VcBanner().Sound, b.Sound);
+        var t = new Cgfx(b.Cgfx).Textures()["COMMON3"];            // the frame of the model turned green: its bytes moved
+        Assert.NotEqual(Synthetic.VcBanner().Cgfx[t.Offset..(t.Offset + t.Size)], b.Cgfx[t.Offset..(t.Offset + t.Size)]);
     }
 
     [Fact]
-    public void Template_inspection_accepts_gba_templates_only()
+    public void Template_inspection_accepts_vc_templates_only()
     {
         using var d = new TempDir();
-        var (desc, vc) = Injection.InspectGbaTemplate(d.File("t.cia", Fixtures.GbaTemplate()));
-        Assert.Contains("AGB-P-TEST", desc);
-        Assert.False(vc);
-        Assert.Throws<InjectorException>(() => Injection.InspectGbaTemplate(d.File("n.cia", N64Injector.BuiltInTemplate())));
-        Assert.Throws<InjectorException>(() => Injection.InspectGbaTemplate(d.File("junk.cia", [1, 2, 3])));
+        Assert.Contains("AGB-P-TEST", Injection.InspectTemplate(d.File("t.cia", Fixtures.GbaTemplate())));
+        Assert.Throws<InjectorException>(() => Injection.InspectTemplate(d.File("n.cia", N64Injector.BuiltInTemplate())));
+        Assert.Throws<InjectorException>(() => Injection.InspectTemplate(d.File("junk.cia", [1, 2, 3])));
     }
 
     [Fact]

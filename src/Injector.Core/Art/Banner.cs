@@ -1,6 +1,5 @@
 using System.Reflection;
 using Injector.Core.Formats;
-using SkiaSharp;
 
 namespace Injector.Core.Art;
 
@@ -51,20 +50,7 @@ public sealed class Banner(byte[] cgfx, byte[] sound)
         return o;
     }
 
-    /// <summary>The generic banner: a flat picture on a plain model, with the default jingle. Contains nothing from Nintendo.</summary>
-    /// <param name="picture">Any picture; it is fitted into 256x128 on a dark background.</param>
-    public static Banner Simple(SKBitmap picture)
-    {
-        var model = new Cgfx(Resource("banner-model.cgfx"));
-        var tex = model.Textures()["COMMON1"];
-        using var fitted = Images.Fit(picture, tex.Width, tex.Height, new SKColor(16, 16, 28));
-        model.Replace(tex, Pica.Encode(fitted, tex.Format));
-        return new Banner(model.Data, Resource("jingle.bcwav"));
-    }
-
-    /// <summary>The embedded default jingle (BCWAV, stereo).</summary>
-    public static byte[] DefaultSound() => Resource("jingle.bcwav");
-
+    /// <summary>Reads an embedded resource of this assembly.</summary>
     internal static byte[] Resource(string name)
     {
         using var s = Assembly.GetExecutingAssembly().GetManifestResourceStream(name)
