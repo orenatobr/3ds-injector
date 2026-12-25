@@ -180,3 +180,29 @@ public class CoverTests
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) => Task.FromResult(f(request.RequestUri!.ToString()));
     }
 }
+
+public class TemplateFinderTests
+{
+    [Fact]
+    public void Finds_a_vc_template_under_a_gba_path_and_skips_others()
+    {
+        using var d = new TempDir();
+        Directory.CreateDirectory(Path.Combine(d.Path, "Games", "GBA VC"));
+        Directory.CreateDirectory(Path.Combine(d.Path, "Other"));
+        var good = Path.Combine(d.Path, "Games", "GBA VC", "[CIA][GBA] Some Game.cia");
+        File.WriteAllBytes(good, Fixtures.GbaTemplate());
+        File.WriteAllBytes(Path.Combine(d.Path, "Other", "n64 game.cia"), N64Injector.BuiltInTemplate());     // not under a gba path
+        File.WriteAllBytes(Path.Combine(d.Path, "Games", "GBA VC", "junk.cia"), new byte[2 << 20]);             // under it, but not a CIA
+        Assert.Equal(good, TemplateFinder.Find([d.Path]));
+    }
+
+    [Fact]
+    public void Returns_null_when_nothing_fits_and_ignores_missing_folders()
+    {
+        using var d = new TempDir();
+        File.WriteAllBytes(Path.Combine(d.Path, "gba.cia"), new byte[100]);   // too small
+        Assert.Null(TemplateFinder.Find([d.Path, Path.Combine(d.Path, "nope")]));
+        Assert.Null(TemplateFinder.Find([]));
+        Assert.NotEmpty(TemplateFinder.DefaultRoots());
+    }
+}
