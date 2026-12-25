@@ -10,7 +10,7 @@ using SkiaSharp;
 var rom = File.ReadAllBytes(args[1]);
 var title = args[3];
 SKBitmap pic = args.Length > 5 ? Images.Decode(File.ReadAllBytes(args[5])) : new SKBitmap(320, 240);
-var smdh = Smdh.Build(Injector.Core.Formats.Ncch.Parse(Injector.Core.Formats.Cia.Parse(N64Injector.BuiltInTemplate()).Content).ExeFs.Get("icon"), title, title, "Nintendo 64 (ctr64 0.9.6)", Styles.Icon(pic, Styles.ShortLabel(title)));
+var smdh = Smdh.Build(Injector.Core.Formats.Ncch.Parse(Injector.Core.Formats.Cia.Parse(N64Injector.BuiltInTemplate()).Content).ExeFs.Get("icon"), title, title, "Nintendo 64 (ctr64 0.9.6)", Styles.Icon(pic));
 var banner = Banner.Simple(Styles.BannerPicture(pic, title, "N64")).Build();
 var tpl = Environment.GetEnvironmentVariable("INJECT_TEMPLATE") is { Length: > 0 } t ? File.ReadAllBytes(t) : N64Injector.BuiltInTemplate();
 var cia = N64Injector.Inject(tpl, rom, new N64Options

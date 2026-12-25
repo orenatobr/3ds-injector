@@ -167,12 +167,12 @@ public class FormatTests
     public void Styles_draw_icon_and_banner_picture_at_the_sizes_the_console_wants()
     {
         using var pic = new SKBitmap(320, 240);
-        using var icon = Styles.Icon(pic, "A VERY LONG LABEL INDEED");
+        using var icon = Styles.Icon(pic);
         Assert.Equal((48, 48), (icon.Width, icon.Height));
         using var banner = Styles.BannerPicture(pic, "Some Title: With A Very Long Subtitle That Needs Wrapping", "N64");
         Assert.Equal((256, 128), (banner.Width, banner.Height));
-        Assert.Equal("SUPER MARIO 64", Styles.ShortLabel("Super Mario 64"));
-        Assert.True(Styles.ShortLabel("Legend of Zelda: Ocarina of Time").Length <= 14);
+        Assert.Equal(new SKColor(255, 250, 255), icon.GetPixel(0, 0));      // the bevel of a Virtual Console icon
+        Assert.Equal(new SKColor(0, 0, 0), icon.GetPixel(10, 6));           // black above the 4:3 picture
     }
 
     [Fact]

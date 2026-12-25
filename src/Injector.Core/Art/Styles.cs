@@ -13,28 +13,28 @@ public static class Styles
         SKTypeface.FromFamilyName("Arial", new SKFontStyle(SKFontStyleWeight.Bold, condensed ? SKFontStyleWidth.Condensed : SKFontStyleWidth.Normal, SKFontStyleSlant.Upright))
         ?? SKTypeface.Default;
 
-    /// <summary>Picks a short upper-case label that fits under a 48 px icon.</summary>
-    public static string ShortLabel(string title)
-    {
-        var t = title.Split(" - ")[0].Split(':')[0].Trim().ToUpperInvariant();
-        return t.Length <= 14 ? t : t[..14].TrimEnd();
-    }
-
-    /// <summary>48x48 icon: the picture on top, a four colour stripe, the label underneath.</summary>
-    public static SKBitmap Icon(SKBitmap picture, string label)
+    /// <summary>
+    /// 48x48 icon in the shape every Virtual Console title has on the HOME Menu (GBA and N64 alike): a two-tone bevel, a black
+    /// square and the game's 4:3 picture on it. Drawn here from plain colours; it uses nothing of Nintendo's art.
+    /// </summary>
+    public static SKBitmap Icon(SKBitmap picture)
     {
         var o = new SKBitmap(48, 48, SKColorType.Rgba8888, SKAlphaType.Unpremul);
         using var c = new SKCanvas(o);
-        c.Clear(Ink);
-        using var pic = Images.Cover(picture, 48, 33);
-        c.DrawBitmap(pic, 0, 0);
-        DrawStripe(c, 33, 48, 3);
-        using var face = Face(condensed: true);
-        var size = 11f;
-        using var font = new SKFont(face, size) { Edging = SKFontEdging.Antialias };
-        while (size > 6 && font.MeasureText(label) > 46) font.Size = size -= 0.5f;
-        using var paint = new SKPaint { Color = SKColors.White, IsAntialias = true };
-        c.DrawText(label, 24, 42 + font.Size / 3f, SKTextAlign.Center, font, paint);
+        c.Clear(SKColors.Black);
+        void Band(int x, int y, int w, int h, byte r, byte g, byte b)
+        {
+            using var p = new SKPaint { Color = new SKColor(r, g, b) };
+            c.DrawRect(x, y, w, h, p);
+        }
+        // left and right sides, then the top and bottom bands over the full width
+        Band(0, 0, 2, 48, 180, 174, 180); Band(2, 0, 2, 48, 139, 141, 139);
+        Band(44, 0, 2, 48, 139, 141, 139); Band(46, 0, 2, 48, 180, 174, 180);
+        Band(0, 0, 48, 2, 255, 250, 255); Band(0, 2, 48, 2, 98, 101, 98);
+        Band(0, 44, 48, 2, 190, 187, 197); Band(0, 46, 48, 2, 100, 101, 98);
+        Band(4, 4, 40, 40, 0, 0, 0);
+        using var pic = Images.Cover(picture, 40, 30);
+        c.DrawBitmap(pic, 4, 9);
         return o;
     }
 

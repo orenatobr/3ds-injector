@@ -31,7 +31,7 @@ git -C "$CORE" checkout --quiet "$BASE"
 [ "$(git -C "$CORE" rev-parse HEAD)" = "$BASE" ] || { echo "the core is not at BASE_COMMIT" >&2; exit 1; }
 git -C "$CORE" apply --whitespace=nowarn "$WORK/src/ctr64/patches/mupen64plus-libretro-nx.patch"
 
-echo "==> patch for 3DS Injector"
+echo "==> patch for NewerSuperUltimateInjector"
 (cd "$WORK/src" && patch -p1 --quiet < "$HERE/ctr64-3ds-injector.patch")
 
 cat > "$WORK/inside.sh" <<'INSIDE'

@@ -67,8 +67,6 @@ public sealed class N64Request
     public string? Year { get; init; }
     /// <summary>Recolour the VC frame green.</summary>
     public bool GreenFrame { get; init; } = true;
-    /// <summary>Short label for the icon (Simple style); <c>null</c> derives it from the title.</summary>
-    public string? Label { get; init; }
 }
 
 /// <summary>What a finished job reports.</summary>
@@ -130,8 +128,6 @@ public static class Injection
         public byte[]? Picture { get; init; }
         /// <summary>Release year for the plate (VC style).</summary>
         public string? Year { get; init; }
-        /// <summary>Short icon label (Simple style); <c>null</c> derives it.</summary>
-        public string? Label { get; init; }
         /// <summary>Recolour the VC frame green.</summary>
         public bool GreenFrame { get; init; }
         /// <summary>The GBA Virtual Console template (required for GBA, optional for N64 and then only used by the VC style).</summary>
@@ -187,7 +183,7 @@ public static class Injection
         }
         else
         {
-            icon = Styles.Icon(shot, a.Label ?? Styles.ShortLabel(a.Title));
+            icon = Styles.Icon(shot);
             preview = Styles.BannerPicture(shot, a.Title, gba ? "GBA" : "N64");
             banner = Banner.Simple(preview).Build();
         }
@@ -195,8 +191,8 @@ public static class Injection
         return new ArtSet(smdh, banner, icon, preview, notes);
     }
 
-    private static ArtInputs ArtOf(GameSystem system, string title, ArtStyle style, byte[]? picture, string? year, string? label, bool green, string? template) =>
-        new() { System = system, Title = title, Style = style, Picture = picture, Year = year, Label = label, GreenFrame = green, TemplatePath = template };
+    private static ArtInputs ArtOf(GameSystem system, string title, ArtStyle style, byte[]? picture, string? year, bool green, string? template) =>
+        new() { System = system, Title = title, Style = style, Picture = picture, Year = year, GreenFrame = green, TemplatePath = template };
 
     /// <summary>Makes a GBA Virtual Console CIA.</summary>
     /// <exception cref="InjectorException">An input is unusable; the message says which.</exception>
@@ -212,7 +208,7 @@ public static class Injection
         if (info.SaveSizeIsGuess && r.Save is null) notes.Add("This game uses EEPROM and the file does not say whether it is 8 or 64 KiB. 8 KiB was assumed: if saving fails, choose EEPROM 64 KiB.");
 
         log?.Report("Drawing the icon and banner");
-        using var art = MakeArt(ArtOf(GameSystem.Gba, r.Title, r.Style, r.Picture, r.Year, null, r.GreenFrame, r.TemplatePath));
+        using var art = MakeArt(ArtOf(GameSystem.Gba, r.Title, r.Style, r.Picture, r.Year, r.GreenFrame, r.TemplatePath));
         notes.AddRange(art.Notes);
 
         var id = r.UniqueId ?? SuggestId(rom, GbaIdFirst, GbaIdLast);
@@ -230,7 +226,7 @@ public static class Injection
         var z64 = N64RomInfo.ToBigEndian(rom);
 
         log?.Report("Drawing the icon and banner");
-        using var art = MakeArt(ArtOf(GameSystem.N64, r.Title, r.Style, r.Picture, r.Year, r.Label, r.GreenFrame, r.VcTemplatePath));
+        using var art = MakeArt(ArtOf(GameSystem.N64, r.Title, r.Style, r.Picture, r.Year, r.GreenFrame, r.VcTemplatePath));
         var notes = new List<string>(art.Notes);
 
         var id = r.UniqueId ?? SuggestN64Id(z64);

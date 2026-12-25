@@ -23,7 +23,7 @@ using (var c = new SKCanvas(tile))
     using var f = new SKFont(Styles.Face(), 96);
     c.DrawText("N64", 160, 140, SKTextAlign.Center, f, p);
 }
-using var icon = Styles.Icon(tile, "N64");
+using var icon = Styles.Icon(tile);
 var smdh = Smdh.Build(ncch.ExeFs.Get("icon"), "ctr64", "ctr64 (single game)", "ctr64 by gl91306", icon);
 ncch.ExeFs.Set("icon", smdh);
 ncch.ExeFs.Set("banner", Banner.Simple(Styles.BannerPicture(tile, "ctr64", "N64")).Build());
