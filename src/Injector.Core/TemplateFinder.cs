@@ -26,7 +26,8 @@ public static class TemplateFinder
         }
         foreach (var f in candidates.OrderBy(f => f.Length).Take(MaxChecked))
         {
-            try { Injection.InspectTemplate(f.FullName); return f.FullName; }
+            // a Virtual Console GBA title has an AGB- product code; anything else in a folder is not what the user keeps there
+            try { if (Injection.InspectTemplate(f.FullName).Contains("(AGB-", StringComparison.Ordinal)) return f.FullName; }
             catch (Formats.InjectorException) { }
         }
         return null;

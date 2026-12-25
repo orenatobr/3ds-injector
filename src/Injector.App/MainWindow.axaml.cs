@@ -97,7 +97,12 @@ public sealed partial class MainWindow : Window
     {
         var found = await Task.Run(() => TemplateFinder.Find(roots ?? TemplateFinder.DefaultRoots()));
         if (_templateOk) return;   // the user chose one meanwhile
-        if (found is not null) { SetTemplate(found); return; }
+        if (found is not null)
+        {
+            SetTemplate(found);
+            if (_templateOk) TemplateStatus.Text = $"Found by itself in {Path.GetDirectoryName(found)}. Browse if it is not the one you want. {TemplateStatus.Text}";
+            return;
+        }
         SetStatus(TemplateDot, TemplateStatus, "warn", "Required: choose any GBA Virtual Console CIA of yours (for example one from /cias/gba on your 3DS). None was found in Downloads, Documents or Desktop.");
     }
 

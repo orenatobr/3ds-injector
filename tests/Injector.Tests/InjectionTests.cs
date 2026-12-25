@@ -194,6 +194,12 @@ public class TemplateFinderTests
         File.WriteAllBytes(Path.Combine(d.Path, "Other", "n64 game.cia"), N64Injector.BuiltInTemplate());     // not under a gba path
         File.WriteAllBytes(Path.Combine(d.Path, "Games", "GBA VC", "junk.cia"), new byte[2 << 20]);             // under it, but not a CIA
         Assert.Equal(good, TemplateFinder.Find([d.Path]));
+        // a well formed template that is not a GBA title (no AGB- product code) is passed over
+        File.Delete(good);
+        File.WriteAllBytes(Path.Combine(d.Path, "Games", "GBA VC", "other.cia"), Synthetic.Application(0x0004000000ABCD00,
+            [(".code", Ncch.Parse(Cia.Parse(Fixtures.GbaTemplate()).Content).ExeFs.Get(".code")), ("banner", Synthetic.VcBanner().Build()), ("icon", Fixtures.Smdh())],
+            RomFsBuilder.Build([("a", [1])]), false, "CTR-P-ABCD"));
+        Assert.Null(TemplateFinder.Find([d.Path]));
     }
 
     [Fact]
