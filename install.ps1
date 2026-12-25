@@ -2,12 +2,12 @@
 #   Windows (x64)  the .exe in %LOCALAPPDATA%\Programs\ThreeDSInjector, with a Start Menu shortcut
 #   macOS / Linux with PowerShell  hands over to install.sh (macOS, Apple silicon)
 #
-#   irm https://raw.githubusercontent.com/orenatobr/New-Super-Ultimate-Injector-orenatobr/main/install.ps1 | iex
+#   irm https://raw.githubusercontent.com/orenatobr/NewerSuperUltimateInjector/main/install.ps1 | iex
 #
 # Env (for tests and mirrors): INJECTOR_RELEASE_URL (folder with the release files), INJECTOR_INSTALL_DIR, INJECTOR_NO_SHORTCUT=1.
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'   # the progress bar of Invoke-WebRequest makes a big download many times slower
-$repo = 'orenatobr/New-Super-Ultimate-Injector-orenatobr'
+$repo = 'orenatobr/NewerSuperUltimateInjector'
 $base = if ($env:INJECTOR_RELEASE_URL) { $env:INJECTOR_RELEASE_URL } else { "https://github.com/$repo/releases/latest/download" }
 
 if ($base -match '@') { throw 'INJECTOR_RELEASE_URL must not contain @.' }

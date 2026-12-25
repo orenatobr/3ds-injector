@@ -1,6 +1,6 @@
 # 3DS Injector
 
-_The repository is called New Super Ultimate Injector - orenatobr (GitHub writes it `New-Super-Ultimate-Injector-orenatobr`). It is an independent project in the spirit of Asdolo's New Super Ultimate Injector, with no code or files from it._
+_The repository is called NewerSuperUltimateInjector, after Asdolo's New Super Ultimate Injector, whose Virtual Console method it follows for GBA. It is an independent project with no code or files from that tool._
 
 Turns Game Boy Advance and Nintendo 64 games into CIAs that install on a 3DS with custom firmware and start from the HOME
 Menu like any other title. There is a macOS app (Apple silicon) and a Windows exe (x64), with the same window.
@@ -21,15 +21,15 @@ The window layout, the install scripts and the packaging follow [TeconmoonWiiVCI
 
 macOS or Windows with Git Bash, in a terminal:
 
-    curl -fsSL https://raw.githubusercontent.com/orenatobr/New-Super-Ultimate-Injector-orenatobr/main/install.sh | bash
+    curl -fsSL https://raw.githubusercontent.com/orenatobr/NewerSuperUltimateInjector/main/install.sh | bash
 
 Windows, in PowerShell:
 
-    irm https://raw.githubusercontent.com/orenatobr/New-Super-Ultimate-Injector-orenatobr/main/install.ps1 | iex
+    irm https://raw.githubusercontent.com/orenatobr/NewerSuperUltimateInjector/main/install.ps1 | iex
 
-Both check the SHA-256 of what they download (a check against a damaged download, not against a hostile release: the checksum sits next to the file). The release files also carry a GitHub build attestation, so you can prove that they were built by this repository's workflow: `gh attestation verify <file> --repo orenatobr/New-Super-Ultimate-Injector-orenatobr --signer-workflow orenatobr/New-Super-Ultimate-Injector-orenatobr/.github/workflows/ci.yml`. The installers accept only https addresses. The macOS app is ad-hoc signed, not notarized, so a zip downloaded in a browser is
+Both check the SHA-256 of what they download (a check against a damaged download, not against a hostile release: the checksum sits next to the file). The release files also carry a GitHub build attestation, so you can prove that they were built by this repository's workflow: `gh attestation verify <file> --repo orenatobr/NewerSuperUltimateInjector --signer-workflow orenatobr/NewerSuperUltimateInjector/.github/workflows/ci.yml`. The installers accept only https addresses. The macOS app is ad-hoc signed, not notarized, so a zip downloaded in a browser is
 blocked by Gatekeeper; the command above avoids that. You can also take the files from the
-[latest release](https://github.com/orenatobr/New-Super-Ultimate-Injector-orenatobr/releases/latest).
+[latest release](https://github.com/orenatobr/NewerSuperUltimateInjector/releases/latest).
 
 ## Use
 
