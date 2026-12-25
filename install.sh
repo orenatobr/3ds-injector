@@ -4,12 +4,12 @@
 #   Windows (Git Bash, MSYS2, Cygwin)  the .exe in %LOCALAPPDATA%\Programs\ThreeDSInjector, with a Start Menu shortcut
 # On Windows without a bash, use install.ps1.
 #
-#   curl -fsSL https://raw.githubusercontent.com/orenatobr/3ds-injector/main/install.sh | bash
+#   curl -fsSL https://raw.githubusercontent.com/orenatobr/NewerSuperUltimateInjector/main/install.sh | bash
 #
 # Env (for tests and mirrors): INJECTOR_RELEASE_URL (folder with the release files), INJECTOR_OS (Darwin or Windows), INJECTOR_ARCH,
 # INJECTOR_APP_DIR (macOS, default /Applications), INJECTOR_INSTALL_DIR (Windows), INJECTOR_NO_SHORTCUT=1 (Windows).
 set -euo pipefail
-base="${INJECTOR_RELEASE_URL:-https://github.com/orenatobr/3ds-injector/releases/latest/download}"
+base="${INJECTOR_RELEASE_URL:-https://github.com/orenatobr/NewerSuperUltimateInjector/releases/latest/download}"
 # https only, and redirects (GitHub sends downloads to another host) may not leave https; plain http is for a local test server.
 # The address must have no user name part (http://127.0.0.1:80@host/ would pass a loose prefix check and reach host).
 if [[ "$base" == *@* ]]; then echo "INJECTOR_RELEASE_URL must not contain @." >&2; exit 1; fi
