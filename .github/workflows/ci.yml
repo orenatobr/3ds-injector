@@ -66,9 +66,10 @@ jobs:
           grep -q "ALL PASS" ui.out
       - name: install.sh against this build, and a wrong checksum
         run: |
+          wait_for() { for _ in $(seq 1 30); do curl -fs -o /dev/null "http://127.0.0.1:$1/" && return 0; sleep 1; done; echo "server on $1 did not start"; return 1; }
           python3 -m http.server 8765 --bind 127.0.0.1 --directory dist >/dev/null 2>&1 &
           server=$!
-          sleep 2
+          wait_for 8765
           dest="$RUNNER_TEMP/Applications"; mkdir -p "$dest"
           INJECTOR_RELEASE_URL=http://127.0.0.1:8765 INJECTOR_APP_DIR="$dest" bash install.sh
           test -x "$dest/ThreeDSInjector.app/Contents/MacOS/ThreeDSInjector"
@@ -76,7 +77,7 @@ jobs:
           echo "0000000000000000000000000000000000000000000000000000000000000000  x" > "$RUNNER_TEMP/bad/ThreeDSInjector-macos-arm64.zip.sha256"
           python3 -m http.server 8766 --bind 127.0.0.1 --directory "$RUNNER_TEMP/bad" >/dev/null 2>&1 &
           bad=$!
-          sleep 2
+          wait_for 8766
           if INJECTOR_RELEASE_URL=http://127.0.0.1:8766 INJECTOR_APP_DIR="$RUNNER_TEMP/none" bash install.sh; then echo "accepted a wrong checksum"; exit 1; fi
           kill $server $bad
       - uses: actions/upload-artifact@v4
@@ -121,9 +122,15 @@ jobs:
       - name: install.ps1 and install.sh against this build, and a wrong checksum
         shell: pwsh
         run: |
+          function Wait-Server($port) {
+              for ($i = 0; $i -lt 30; $i++) {
+                  try { Invoke-WebRequest -UseBasicParsing -Uri "http://127.0.0.1:$port/" -TimeoutSec 2 | Out-Null; return } catch { Start-Sleep -Seconds 1 }
+              }
+              throw "server on port $port did not start"
+          }
           $server = Start-Process python -ArgumentList '-m', 'http.server', '8765', '--bind', '127.0.0.1', '--directory', $env:DIST -PassThru -WindowStyle Hidden
           try {
-              Start-Sleep -Seconds 3
+              Wait-Server 8765
               $want = ((Get-Content (Join-Path $env:DIST 'ThreeDSInjector-windows-x64.exe.sha256') -TotalCount 1) -split '\s+')[0]
               $env:INJECTOR_RELEASE_URL = 'http://127.0.0.1:8765'
 
@@ -145,7 +152,7 @@ jobs:
               Set-Content (Join-Path $bad 'ThreeDSInjector-windows-x64.exe.sha256') ('0' * 64 + '  x')
               $badServer = Start-Process python -ArgumentList '-m', 'http.server', '8766', '--bind', '127.0.0.1', '--directory', $bad -PassThru -WindowStyle Hidden
               try {
-                  Start-Sleep -Seconds 3
+                  Wait-Server 8766
                   $env:INJECTOR_RELEASE_URL = 'http://127.0.0.1:8766'
                   $env:INJECTOR_INSTALL_DIR = Join-Path $env:RUNNER_TEMP 'inst-bad'
                   $failed = $false
