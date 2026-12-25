@@ -30,6 +30,12 @@ internal static class UiSelfTest
 
             w.Pick(GameSystem.Gba);
             await Pump();
+            // a picture alone (no template yet) already shows in the preview
+            w.UsePicture(DemoPicture());
+            await Task.Delay(500); await Pump();
+            Check("picture shows in the preview before a template is chosen", w.IconShown);
+            w.ClearPicture();
+            await Pump();
             Check("starts unable to build", !w.CanBuild && w.Hint.Contains("choose a ROM"));
             w.SetTemplate(tpl);
             await w.LoadRomAsync(gba);

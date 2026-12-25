@@ -5,6 +5,14 @@ project uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.1.1] - 2026-12-25
+
+### Fixed
+
+- A picture that was chosen or downloaded before the template did not show in the preview, which only said to choose the
+  template. The picture now shows at once (flat, as the banner and icon sources); the real banner and icon appear when the
+  template is chosen.
+
 ## [1.1.0] - 2026-12-25
 
 ### Changed
