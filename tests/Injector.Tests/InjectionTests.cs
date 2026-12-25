@@ -120,6 +120,22 @@ public class InjectionTests
     }
 }
 
+public class CatalogTests
+{
+    [Fact]
+    public void Known_games_keep_their_ids_and_every_id_is_unique_and_in_the_ctr64_block()
+    {
+        Assert.Equal(31, N64Catalog.Known.Count);
+        Assert.Equal(31, N64Catalog.Known.Values.Select(v => v.UniqueId).Distinct().Count());
+        Assert.All(N64Catalog.Known.Values, v => Assert.InRange(v.UniqueId, 0xF7700u, 0xF771Eu));
+        var rom = Fixtures.N64Rom();
+        Bin.Put64Be(rom, 0x10, 0x635A2BFF8B022326);
+        Assert.Equal(0xF7700u, Injection.SuggestN64Id(rom));
+        Assert.Equal("Super Mario 64", N64Catalog.Known[0x635A2BFF8B022326].Title);
+        Assert.InRange(Injection.SuggestN64Id(Fixtures.N64Rom()), Injection.N64IdFirst, Injection.N64IdLast);
+    }
+}
+
 public class CoverTests
 {
     [Fact]

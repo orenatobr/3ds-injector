@@ -1,0 +1,1004 @@
+diff -ruN -x .git -x build -x .DS_Store a/ctr64/src/core_host.c b/ctr64/src/core_host.c
+--- a/ctr64/src/core_host.c
++++ b/ctr64/src/core_host.c
+@@ -94,6 +94,8 @@
+ 
+ static void RETRO_CALLCONV core_log(enum retro_log_level level, const char *fmt, ...);
+ 
++int ctr64_crop_on = 1; /* GLideN64 stretches over 4:3: 1 the drawn area, 2 the VI rectangle (.nocrop) */
++
+ /* a line in core.log from the frontend (gfx_async.c: the video thread's start) */
+ void ctr64_log_line(const char *line)
+ {
+@@ -621,6 +623,14 @@
+     char *ext = strrchr(H.rom_base, '.');
+     if (ext)
+         *ext = 0;
++    {
++        char off[400];
++        snprintf(off, sizeof(off), "%s/games/%s.nocrop", H.data_dir, H.rom_base);
++        FILE *f = fopen(off, "r");
++        ctr64_crop_on = f ? 2 : 1;
++        if (f)
++            fclose(f);
++    }
+     snprintf(H.srm_path, sizeof(H.srm_path), "%s/%s", H.save_dir, base);
+     char *dot = strrchr(H.srm_path, '.');
+     if (dot && dot > strrchr(H.srm_path, '/'))
+diff -ruN -x .git -x build -x .DS_Store a/ctr64/src/main.c b/ctr64/src/main.c
+--- a/ctr64/src/main.c
++++ b/ctr64/src/main.c
+@@ -5,6 +5,8 @@
+  * SELECT in the ROM browser) to run the M0 GPU test pattern. */
+ 
+ #include <3ds.h>
++#include <dirent.h>
++#include <strings.h>
+ #include <malloc.h>
+ #include <stddef.h>
+ #include <stdio.h>
+@@ -770,11 +772,12 @@
+         u32 kdown, kheld, kup;
+         ui_scan(&kdown, &kheld, &kup); /* hidScanInput (+ the development UI script) */
+         kdown |= core_host_menu_input();
+-        if ((kdown & KEY_SELECT) || menu_running_touched(kdown)) {
++        const bool home = ui_home_pressed();
++        if (home || (kdown & KEY_SELECT) || menu_running_touched(kdown)) {
+             core_host_rb_save();
+             core_host_flush_log();
+             prof_mark("menu");
+-            const MenuResult r = menu_run();
++            const MenuResult r = home ? menu_home() : menu_run();
+             if (r != MENU_CONTINUE) {
+                 g_quit = r;
+                 break;
+@@ -1533,9 +1536,60 @@
+ }
+ 
+ /* DEV ONLY - remove: the app's thread count (resource limit) appended to threads.txt */
++/* single-game CIA: the ROM is in the title's RomFS (romfs:/game/) and starts without the list.
++ * Its settings are the game's own file, created on the first run from the title's own
++ * romfs:/settings.txt only: nothing is taken from the standalone emulator's settings.txt. */
++static void cfg_append(FILE *out, const char *path)
++{
++    FILE *in = fopen(path, "r");
++    if (!in)
++        return;
++    char line[128];
++    while (fgets(line, sizeof(line), in))
++        fputs(line, out);
++    fputc('\n', out);
++    fclose(in);
++}
++
++static bool single_game(char *rom, size_t rom_size, char *cfg, size_t cfg_size)
++{
++    if (R_FAILED(romfsInit()))
++        return false;
++    DIR *d = opendir("romfs:/game");
++    if (!d)
++        return false;
++    struct dirent *e;
++    bool found = false;
++    while (!found && (e = readdir(d))) {
++        const char *dot = strrchr(e->d_name, '.');
++        if (dot && !strcasecmp(dot, ".z64")) {
++            snprintf(rom, rom_size, "romfs:/game/%s", e->d_name);
++            snprintf(cfg, cfg_size, DATA_DIR "/games/%.*s.txt", (int)(dot - e->d_name), e->d_name);
++            found = true;
++        }
++    }
++    closedir(d);
++    if (!found)
++        return false;
++    mkdir(DATA_DIR, 0777);
++    mkdir(DATA_DIR "/games", 0777);
++    FILE *have = fopen(cfg, "r");
++    if (have) {
++        fclose(have);
++    } else {
++        FILE *out = fopen(cfg, "w");
++        if (out) {
++            cfg_append(out, "romfs:/settings.txt");
++            fclose(out);
++        }
++    }
++    return true;
++}
++
+ int main(void)
+ {
+     char rom[300];
++    char cfg[300] = DATA_DIR "/settings.txt";
+     bool new3ds = false;
+ 
+     ctr64_time_mark("start");
+@@ -1598,7 +1652,10 @@
+     ctr64_time_mark("video ready");
+     RomBrowserResult choice = ROM_BROWSER_QUIT;
+     /* Development aid: <data dir>/autoboot.txt holding a ROM path skips the browser. */
+-    FILE *ab = gpu_test ? NULL : fopen(DATA_DIR "/autoboot.txt", "r");
++    const bool single = !gpu_test && single_game(rom, sizeof(rom), cfg, sizeof(cfg));
++    if (single)
++        choice = ROM_BROWSER_PICKED;
++    FILE *ab = gpu_test || single ? NULL : fopen(DATA_DIR "/autoboot.txt", "r");
+     if (ab) {
+         if (fgets(rom, sizeof(rom), ab)) {
+             rom[strcspn(rom, "\r\n")] = 0;
+@@ -1658,7 +1715,7 @@
+         ctr64_time_mark("core ready");
+         /* the memory reserve (ctr64_mem_prepare) is decided by the anti-aliasing setting before the
+          * ROM is loaded; menu_init loads the settings again later */
+-        settings_load(DATA_DIR "/settings.txt");
++        settings_load(cfg);
+         settings_publish();
+         menu_screen_suspend(true);
+         video_set_wide(g_settings.wide_mode && !g_settings.bottom_game && video_wide_supported());
+@@ -1674,7 +1731,7 @@
+             else
+                 g_stats = prof_stats_begin(DATA_DIR "/stats.log"); /* written by a background thread */
+             ctr64_time_mark("stats log open");
+-            menu_init(DATA_DIR "/settings.txt");
++            menu_init(cfg);
+             border_prepare(rom); /* the sides of a 4:3 picture */
+             ctr64_time_mark("menu ready");
+             static aptHookCookie apt_cookie;
+@@ -1701,7 +1758,12 @@
+                 core_host_flush_log();
+             }
+             ctr64_time_mark("game starts");
++            if (single) { /* HOME asks first and leaves, instead of suspending the game */
++                menu_single_game();
++                aptSetHomeAllowed(false);
++            }
+             run_game();
++            aptSetHomeAllowed(true);
+             ctr64_time_mark("game left");
+             g_watchdog_quit = true;
+             if (wd) {
+@@ -1738,7 +1800,7 @@
+     /* back to the game list: the app restarts itself, everything starts clean (GLideN64 and the
+      * core keep static state that a second game in the same process would inherit). A .3dsx
+      * returns to the Homebrew Launcher instead. */
+-    if (g_quit == MENU_RESTART) {
++    if (g_quit == MENU_RESTART && !single) {
+         FILE *rf = fopen(DATA_DIR "/relaunch.txt", "w");
+         if (rf) {
+             fprintf(rf, "%lld %s\n", (long long)time(NULL), rom);
+@@ -1747,7 +1809,7 @@
+     }
+     if (remote_active()) /* a remote test ended (or a restart was asked for): back to remote mode */
+         g_quit = MENU_GAME_LIST;
+-    const bool to_list = g_quit == MENU_GAME_LIST || g_quit == MENU_RESTART;
++    const bool to_list = (g_quit == MENU_GAME_LIST && !single) || g_quit == MENU_RESTART;
+ #ifdef CTR64_O3DS_BIG
+     const bool big = o3big_active;
+ #else
+diff -ruN -x .git -x build -x .DS_Store a/ctr64/src/menu.c b/ctr64/src/menu.c
+--- a/ctr64/src/menu.c
++++ b/ctr64/src/menu.c
+@@ -73,6 +73,8 @@
+ 
+ /* Only the menu LCD may be switched off; remember its identity across screen changes. */
+ static bool g_backlight_off;
++static volatile bool g_menu_open;
++static void draw_running(void);
+ static gfxScreen_t g_backlight_screen;
+ static void menu_backlight(bool on)
+ {
+@@ -97,6 +99,136 @@
+     }
+ }
+ 
++/* ---- single-game CIA: the two screens of the Virtual Console titles ------------------------------ */
++#define NOTICE_MS 8000 /* the notice stays lit this long */
++static bool g_single;
++static u64 g_notice_since;
++
++void menu_single_game(void) { g_single = true; }
++
++/* the notice takes the place of the speed card (Debug info brings the card back) */
++static bool notice_shown(void)
++{
++    return g_single && g_settings.bottom_screen == BOTTOM_MENU && !g_settings.debug_info && ui_screen() == GFX_BOTTOM;
++}
++
++static void notice_light(void)
++{
++    menu_backlight(true);
++    g_notice_since = osGetTime();
++}
++
++/* The two screens in the system language, read when they are drawn (as the console draws them for
++ * Virtual Console titles). Japanese, Chinese, Korean, Dutch and Russian consoles: English. */
++typedef struct {
++    const char *title, *body[9], *ask1, *ask2, *lost, *cancel;
++} VcText;
++
++static const VcText *vc_text(void)
++{
++    static const VcText text[] = {
++        [CFG_LANGUAGE_EN] = {"Important Information",
++            {"If you close your", "Nintendo 3DS system while", "the software is running,", "the system will enter", "Sleep Mode.", "", "When you have finished playing,", "press \xEE\x81\xB3 to end the game", "and return to the HOME Menu."},
++            "Close this software and", "return to the HOME Menu?", "(Unsaved data will be lost.)", "Cancel"},
++        [CFG_LANGUAGE_PT] = {"Informações Importantes",
++            {"Se fechar a Consola", "Nintendo 3DS enquanto a", "aplicação está em execução,", "a consola entrará em", "Modo de Descanso.", "", "Quando acabar de jogar,", "prima \xEE\x81\xB3 para terminar o jogo", "e regressar ao Menu HOME."},
++            "Deseja fechar esta aplicação", "e voltar ao Menu HOME?", "(Perderá dados não guardados.)", "Cancelar"},
++        [CFG_LANGUAGE_ES] = {"Información importante",
++            {"Si cierras la consola", "Nintendo 3DS mientras el", "programa está en marcha,", "la consola entrará en", "modo de espera.", "", "Cuando termines de jugar,", "pulsa \xEE\x81\xB3 para salir del juego", "y volver al menú HOME."},
++            "¿Cerrar este programa y", "volver al menú HOME?", "(Se perderán los datos no guardados.)", "Cancelar"},
++        [CFG_LANGUAGE_FR] = {"Informations importantes",
++            {"Si vous fermez la console", "Nintendo 3DS pendant que", "le logiciel est lancé,", "la console passera en", "mode veille.", "", "Quand vous avez fini de jouer,", "appuyez sur \xEE\x81\xB3 pour quitter", "et revenir au menu HOME."},
++            "Fermer ce logiciel et", "revenir au menu HOME ?", "(Données non sauvegardées perdues.)", "Annuler"},
++        [CFG_LANGUAGE_DE] = {"Wichtige Informationen",
++            {"Wenn du das Nintendo 3DS-", "System schließt, während", "die Software läuft,", "wechselt es in den", "Standby-Modus.", "", "Wenn du fertig gespielt hast,", "drücke \xEE\x81\xB3, um zum", "HOME-Menü zurückzukehren."},
++            "Diese Software beenden und", "zum HOME-Menü zurückkehren?", "(Ungespeicherte Daten gehen verloren.)", "Abbrechen"},
++        [CFG_LANGUAGE_IT] = {"Informazioni importanti",
++            {"Se chiudi la console", "Nintendo 3DS mentre il", "software è in esecuzione,", "la console entrerà in", "modalità riposo.", "", "Quando hai finito di giocare,", "premi \xEE\x81\xB3 per chiudere il gioco", "e tornare al menu HOME."},
++            "Chiudere questo software e", "tornare al menu HOME?", "(I dati non salvati andranno persi.)", "Annulla"},
++    };
++    static int sys = -1; /* asked once: it cannot change while the app runs */
++    if (sys < 0) {
++        u8 l = CFG_LANGUAGE_EN;
++        if (R_SUCCEEDED(cfguInit())) {
++            CFGU_GetSystemLanguage(&l);
++            cfguExit();
++        }
++        sys = l;
++    }
++    /* uiscript.txt "lang N" overrides it */
++    const unsigned lang = (unsigned)(ui_script_lang() >= 0 ? ui_script_lang() : sys);
++    const bool known = lang < sizeof(text) / sizeof(text[0]) && text[lang].title;
++    return &text[known ? lang : CFG_LANGUAGE_EN];
++}
++
++static void draw_notice(void)
++{
++    const VcText *s = vc_text();
++    static const int line_y[] = {99, 114, 128, 142, 156, 170, 185, 199, 214};
++    const UiCol black = UI_RGB(0, 0, 0);
++    ui_fill(0, 0, UI_W, UI_H, black);
++    ui_vgrad(16, 24, UI_W - 32, 66, UI_RGB(0x8C, 0x90, 0xEC), UI_RGB(0x48, 0x3C, 0xC4));
++    for (int i = 0; i < 28; i++) { /* the band fades out at both ends */
++        ui_blend_fill(16 + i, 24, 1, 66, black, 32 - i * 32 / 28);
++        ui_blend_fill(UI_W - 17 - i, 24, 1, 66, black, 32 - i * 32 / 28);
++    }
++    ui_text_fit(UI_W / 2, ui_text_y(UI_BIG, 46), UI_BIG, UI_WHITE, UI_CENTER, UI_W - 40, s->title);
++    ui_text(UI_W / 2, ui_text_y(UI_BIG, 69), UI_BIG, UI_WHITE, UI_CENTER, "Nintendo 64");
++    for (unsigned i = 0; i < sizeof(line_y) / sizeof(line_y[0]); i++)
++        ui_text_fit(UI_W / 2, ui_text_y(UI_SMALL, line_y[i]), UI_SMALL, UI_WHITE, UI_CENTER, UI_W - 8, s->body[i]);
++}
++
++/* "close and go back to the HOME Menu?": true for OK (A), false for Cancel (B) */
++static bool home_popup(void)
++{
++    const VcText *s = vc_text();
++    const int x = 22, y = 24, w = UI_W - 44, h = 192, split = y + 154;
++    const UiCol ink = UI_RGB(0x40, 0x40, 0x40), rule = UI_RGB(0xB4, 0xB4, 0xB4);
++    ui_fill(0, 0, UI_W, UI_H, UI_RGB(0, 0, 0));
++    ui_rrect(x, y, w, h, 14, UI_RGB(0xF8, 0xF8, 0xF8), UI_RGB(0xDC, 0xDC, 0xDC));
++    ui_text_fit(UI_W / 2, ui_text_y(UI_TITLE, 78), UI_TITLE, ink, UI_CENTER, w - 20, s->ask1);
++    ui_text_fit(UI_W / 2, ui_text_y(UI_TITLE, 100), UI_TITLE, ink, UI_CENTER, w - 20, s->ask2);
++    ui_text_fit(UI_W / 2, ui_text_y(UI_BODY, 123), UI_BODY, UI_RGB(0x6C, 0x6C, 0x6C), UI_CENTER, w - 20, s->lost);
++    ui_fill(x, split, w, 1, rule);
++    ui_fill(UI_W / 2, split, 1, y + h - split, rule);
++    ui_textf(x + w / 4, ui_text_y(UI_TITLE, split + 19), UI_TITLE, ink, UI_CENTER, "%s %s", UI_GLYPH_B, s->cancel);
++    ui_textf(x + 3 * w / 4, ui_text_y(UI_TITLE, split + 19), UI_TITLE, ink, UI_CENTER, "%s OK", UI_GLYPH_A);
++    ui_present();
++    UiTouch t = {0};
++    while (aptMainLoop()) {
++        ctr64_heartbeat++;
++        gspWaitForVBlank();
++        u32 down, held, up;
++        ui_scan(&down, &held, &up);
++        ui_touch_update(&t, down, held, up);
++        ui_home_pressed(); /* HOME again: the popup is already open */
++        if (down & KEY_A)
++            return true;
++        if (down & KEY_B)
++            return false;
++        if (t.tap && ui_hit(t.x, t.y, x, split, w, y + h - split))
++            return t.x >= UI_W / 2;
++    }
++    return false;
++}
++
++MenuResult menu_home(void)
++{
++    g_menu_open = true;
++    audio_ndsp_pause(true);
++    menu_backlight(true);
++    core_host_block_input(true);
++    const bool ok = home_popup();
++    g_running_drawn = false;
++    g_stats_dirty = true;
++    if (!ok)
++        draw_running();
++    g_menu_open = false;
++    core_host_block_input(false);
++    audio_ndsp_pause(false);
++    return ok ? MENU_EXIT : MENU_CONTINUE;
++}
++
+ /* the game runs with the card and speed hidden (Debug info shows its counters anyway) */
+ static bool running_hidden(void) { return g_settings.bottom_screen != BOTTOM_MENU; }
+ 
+@@ -104,6 +236,8 @@
+ {
+     if (suspend)
+         menu_backlight(true);
++    else if (notice_shown())
++        g_notice_since = osGetTime(); /* lit again: count from now */
+     else if (g_running_drawn && running_hidden() && g_settings.bottom_screen == BOTTOM_OFF)
+         menu_backlight(false);
+ }
+@@ -149,6 +283,13 @@
+ static void draw_running(void)
+ {
+     console_window();
++    if (notice_shown()) {
++        draw_notice();
++        ui_present();
++        notice_light();
++        g_running_drawn = true;
++        return;
++    }
+     if (running_hidden()) {
+         ui_rrect(0, 0, UI_W, UI_H, 0, UI_RGB(0, 0, 0), UI_RGB(0, 0, 0));
+         ui_present();
+@@ -202,12 +343,20 @@
+ {
+     if (!g_running_drawn)
+         draw_running();
+-    else if (g_stats_dirty)
++    else if (notice_shown()) {
++        if (osGetTime() - g_notice_since >= NOTICE_MS)
++            menu_backlight(false);
++    } else if (g_stats_dirty)
+         draw_stats_card();
+ }
+ 
+ bool menu_running_touched(u32 down)
+ {
++    if (notice_shown()) { /* a touch lights the notice again; the menu is SELECT */
++        if (down & KEY_TOUCH)
++            notice_light();
++        return false;
++    }
+     if (ui_screen() == GFX_TOP)
+         return (down & KEY_TOUCH) != 0;
+     if (!(down & KEY_TOUCH) || g_settings.debug_info || running_hidden())
+@@ -1262,7 +1411,6 @@
+     g_no_game = false;
+ }
+ 
+-static volatile bool g_menu_open;
+ bool menu_is_open(void) { return g_menu_open; }
+ 
+ MenuResult menu_run(void)
+@@ -1292,6 +1440,14 @@
+         ui_scan(&down, &held, &up);
+         u32 rep = hidKeysDownRepeat() | (down & (KEY_DUP | KEY_DDOWN | KEY_DLEFT | KEY_DRIGHT));
+         ui_touch_update(&touch, down, held, up);
++        if (g_single && ui_home_pressed()) {
++            if (home_popup()) {
++                result = MENU_EXIT;
++                goto done;
++            }
++            draw_page();
++            continue;
++        }
+ 
+         /* controls: a message in the footer ("N64 A = A", "Controls saved for this game") goes
+          * away after a second and the buttons come back (they are hidden while it shows) */
+diff -ruN -x .git -x build -x .DS_Store a/ctr64/src/menu.h b/ctr64/src/menu.h
+--- a/ctr64/src/menu.h
++++ b/ctr64/src/menu.h
+@@ -31,5 +31,9 @@
+ void menu_apply_settings(void);
+ /* HOME Menu / exit (true) and back (false): the bottom backlight on, and off again when set so */
+ void menu_screen_suspend(bool suspend);
++/* a single-game CIA: the bottom screen and HOME behave as in a Virtual Console title */
++void menu_single_game(void);
++/* HOME in such a title, with the game paused: MENU_EXIT (OK) or MENU_CONTINUE (Cancel) */
++MenuResult menu_home(void);
+ /* true while menu_run() owns the UI canvas (guards background/log console writes) */
+ bool menu_is_open(void);
+diff -ruN -x .git -x build -x .DS_Store a/ctr64/src/ui/ui.c b/ctr64/src/ui/ui.c
+--- a/ctr64/src/ui/ui.c
++++ b/ctr64/src/ui/ui.c
+@@ -798,6 +798,19 @@
+     return 0;
+ }
+ 
++static bool g_inj_home; /* uiscript.txt "home": Azahar has no HOME Menu */
++
++static int g_inj_lang = -1; /* uiscript.txt "lang N" */
++
++int ui_script_lang(void) { return g_inj_lang; }
++
++bool ui_home_pressed(void)
++{
++    const bool rejected = aptCheckHomePressRejected(), scripted = g_inj_home;
++    g_inj_home = false;
++    return rejected || scripted;
++}
++
+ void ui_scan(u32 *down, u32 *held, u32 *up)
+ {
+     hidScanInput();
+@@ -831,6 +844,14 @@
+     while (fgets(line, sizeof(line), g_script)) {
+         if (sscanf(line, "%15s", cmd) != 1)
+             continue;
++        if (!strcmp(cmd, "lang") && sscanf(line, "%*s %d", &x) == 1) {
++            g_inj_lang = x;
++            continue;
++        }
++        if (!strcmp(cmd, "home")) {
++            g_inj_home = true;
++            return;
++        }
+         if (!strcmp(cmd, "wait") && sscanf(line, "%*s %d", &x) == 1) {
+             g_wait = x;
+             return;
+diff -ruN -x .git -x build -x .DS_Store a/ctr64/src/ui/ui.h b/ctr64/src/ui/ui.h
+--- a/ctr64/src/ui/ui.h
++++ b/ctr64/src/ui/ui.h
+@@ -151,6 +151,10 @@
+ void ui_touch_update(UiTouch *t, u32 down, u32 held, u32 up);
+ /* hidScanInput plus the keys of this frame (with the development script's, see ui.c) */
+ void ui_scan(u32 *down, u32 *held, u32 *up);
++/* HOME was pressed while the app forbids the HOME Menu (or the UI script said "home") */
++bool ui_home_pressed(void);
++/* the UI script's "lang N" (a CFG_LANGUAGE value), -1 without one */
++int ui_script_lang(void);
+ static inline bool ui_hit(int px_, int py_, int x, int y, int w, int h)
+ {
+     return px_ >= x && py_ >= y && px_ < x + w && py_ < y + h;
+diff -ruN -x .git -x build -x .DS_Store a/third_party/mupen64plus-libretro-nx/GLideN64/src/FrameBuffer.cpp b/third_party/mupen64plus-libretro-nx/GLideN64/src/FrameBuffer.cpp
+--- a/third_party/mupen64plus-libretro-nx/GLideN64/src/FrameBuffer.cpp
++++ b/third_party/mupen64plus-libretro-nx/GLideN64/src/FrameBuffer.cpp
+@@ -795,8 +795,78 @@
+ 	return frameBufferList;
+ }
+ 
++#ifdef __3DS__
++extern "C" int ctr64_crop_on;
++extern "C" void ctr64_log_line(const char *line);
++
++/* Margins being cut (left top right bottom, fractions of the 4:3 area) and the smallest ones seen
++ * in the current run of frames. */
++static f32 s_ctr64Used[4];
++static f32 s_ctr64Cand[4];
++static int s_ctr64Samples;
++static int s_ctr64Logged[4];
++/* most cut per side; a frame with a wider empty side only redrew part of the screen, ignored */
++static const f32 CTR64_MAX_CROP = 0.11f; /* Mischief Makers leaves 25 of 240 lines empty */
++static const int CTR64_CROP_FRAMES = 60;
++
++static void ctr64CropReset()
++{
++	for (int i = 0; i < 4; ++i) {
++		s_ctr64Used[i] = 0.0f;
++		s_ctr64Cand[i] = 1.0f;
++	}
++	s_ctr64Samples = 0;
++}
++
++/* one frame's empty margins: something in a cut border uncuts it at once, a border is cut only
++ * after staying empty for a whole run of frames */
++static void ctr64CropSample(const f32 m[4])
++{
++	for (int i = 0; i < 4; ++i)
++		if (m[i] > CTR64_MAX_CROP + 0.001f)
++			return;
++	for (int i = 0; i < 4; ++i) {
++		const f32 v = std::max(m[i], 0.0f);
++		s_ctr64Cand[i] = std::min(s_ctr64Cand[i], v);
++		s_ctr64Used[i] = std::min(s_ctr64Used[i], v);
++	}
++	if (++s_ctr64Samples >= CTR64_CROP_FRAMES) {
++		for (int i = 0; i < 4; ++i) {
++			s_ctr64Used[i] = s_ctr64Cand[i];
++			s_ctr64Cand[i] = 1.0f;
++		}
++		s_ctr64Samples = 0;
++	}
++}
++
++/* stretch the window minus the margins (left top right bottom) over the window */
++template <class P>
++static void ctr64CropBlit(P &p, const f32 win[4], const f32 margin[4])
++{
++	auto axis = [](s32 &d0, s32 &d1, s32 &s0, s32 &s1, f32 w0, f32 size, f32 m0, f32 m1) {
++		if (d1 <= d0)
++			return;
++		const f32 c0 = w0 + m0 * size;
++		const f32 k = 1.0f / (1.0f - m0 - m1);
++		const f32 n0 = w0 + (static_cast<f32>(d0) - c0) * k;
++		const f32 n1 = w0 + (static_cast<f32>(d1) - c0) * k;
++		const f32 v0 = std::max(n0, w0), v1 = std::min(n1, w0 + size);
++		const f32 src0 = static_cast<f32>(s0), step = static_cast<f32>(s1 - s0) / (n1 - n0);
++		s0 = static_cast<s32>(src0 + (v0 - n0) * step + 0.5f);
++		s1 = static_cast<s32>(src0 + (v1 - n0) * step + 0.5f);
++		d0 = static_cast<s32>(v0 + 0.5f);
++		d1 = static_cast<s32>(v1 + 0.5f);
++	};
++	axis(p.dstX0, p.dstX1, p.srcX0, p.srcX1, win[0], win[2], margin[0], margin[2]);
++	axis(p.dstY0, p.dstY1, p.srcY0, p.srcY1, win[1], win[3], margin[1], margin[3]);
++}
++#endif
++
+ void FrameBufferList::init()
+ {
++#ifdef __3DS__
++	ctr64CropReset();
++#endif
+ 	 m_pCurrent = nullptr;
+ 	 m_pCopy = nullptr;
+ 	 gfxContext.bindFramebuffer(bufferTarget::DRAW_FRAMEBUFFER, ObjectHandle::defaultFramebuffer);
+@@ -2002,7 +2072,61 @@
+ 	blitParams.readBuffer = readBuffer;
+ 	blitParams.invertY = config.frameBufferEmulation.enableOverscan == 0;
+ 
++#ifdef __3DS__
++	const f32 win[4] = {static_cast<f32>(hOffset), static_cast<f32>(vOffset),
++						static_cast<f32>(wnd.getWidth()), static_cast<f32>(wnd.getHeight())};
++	f32 margin[4] = {0.0f, 0.0f, 0.0f, 0.0f};
++	const bool crop = ctr64_crop_on && ctr64_aspect_applied() == 0 && config.frameBufferEmulation.enableOverscan == 0;
++	if (crop) {
++		/* shown this frame: the VI's rectangle, narrowed to what was drawn in the buffer (a buffer
++		 * the CPU filled counts whole) */
++		f32 shown[4] = {static_cast<f32>(blitParams.dstX0), static_cast<f32>(blitParams.dstY0),
++						static_cast<f32>(blitParams.dstX1), static_cast<f32>(blitParams.dstY1)};
++		f32 *box = pBuffer->m_ctr64Box;
++		const bool viOnly = ctr64_crop_on == 2; /* cut just what the VI never shows */
++		const bool drawn = !viOnly && box[2] > box[0];
++		if (drawn && !pBuffer->m_cfb) {
++			for (int i = 0; i < 4; ++i) {
++				const int a = i & 1; /* 0 = x, 1 = y */
++				const f32 s0 = static_cast<f32>(srcCoord[a]), s1 = static_cast<f32>(srcCoord[a + 2]);
++				if (s1 == s0)
++					continue;
++				const f32 d0 = static_cast<f32>(dstCoord[a]), d1 = static_cast<f32>(dstCoord[a + 2]);
++				const f32 v = d0 + (box[i] * srcScaleX - s0) * (d1 - d0) / (s1 - s0);
++				if (i < 2)
++					shown[i] = std::max(d0, v);
++				else
++					shown[i] = std::min(d1, v);
++			}
++		}
++		if ((drawn || viOnly || pBuffer->m_cfb) && shown[2] > shown[0] && shown[3] > shown[1]) {
++			const f32 m[4] = {(shown[0] - win[0]) / win[2], (shown[1] - win[1]) / win[3],
++							  1.0f - (shown[2] - win[0]) / win[2], 1.0f - (shown[3] - win[1]) / win[3]};
++			ctr64CropSample(m);
++		}
++		bool changed = false;
++		for (int i = 0; i < 4; ++i) {
++			margin[i] = s_ctr64Used[i];
++			const int permille = static_cast<int>(margin[i] * 1000.0f + 0.5f);
++			if (std::abs(permille - s_ctr64Logged[i]) >= 5) {
++				s_ctr64Logged[i] = permille;
++				changed = true;
++			}
++		}
++			if (changed) {
++				char line[96];
++				snprintf(line, sizeof(line), "crop per mille: left %d top %d right %d bottom %d",
++						 s_ctr64Logged[0], s_ctr64Logged[1], s_ctr64Logged[2], s_ctr64Logged[3]);
++				ctr64_log_line(line);
++			}
++	}
++	auto present = blitParams;
++	if (crop)
++		ctr64CropBlit(present, win, margin);
++	{ CTR64_PROF(42); drawer.copyTexturedRect(present); }
++#else
+ 	{ CTR64_PROF(42); drawer.copyTexturedRect(blitParams); }
++#endif
+ 
+ 	if (pNextBuffer != nullptr) {
+ 		pNextBuffer->m_isMainBuffer = true;
+@@ -2034,7 +2158,14 @@
+ 		blitParams.mask = blitMask::COLOR_BUFFER;
+ 		blitParams.readBuffer = readBuffer;
+ 
++#ifdef __3DS__
++		auto second = blitParams;
++		if (crop)
++			ctr64CropBlit(second, win, margin);
++		drawer.copyTexturedRect(second);
++#else
+ 		drawer.copyTexturedRect(blitParams);
++#endif
+ 	}
+ 
+ 	gfxContext.bindFramebuffer(bufferTarget::READ_FRAMEBUFFER, ObjectHandle::defaultFramebuffer);
+diff -ruN -x .git -x build -x .DS_Store a/third_party/mupen64plus-libretro-nx/GLideN64/src/FrameBuffer.h b/third_party/mupen64plus-libretro-nx/GLideN64/src/FrameBuffer.h
+--- a/third_party/mupen64plus-libretro-nx/GLideN64/src/FrameBuffer.h
++++ b/third_party/mupen64plus-libretro-nx/GLideN64/src/FrameBuffer.h
+@@ -52,6 +52,11 @@
+ 	bool m_cleared = false;
+ 	bool m_changed = false;
+ 	bool m_cfb = false;
++#ifdef __3DS__
++	/* N64 pixels holding something drawn and not erased since: x0 y0 x1 y1. Kept from frame to
++	 * frame, as some screens redraw only what changed (Pokemon Stadium 2) */
++	f32 m_ctr64Box[4] = {1e9f, 1e9f, -1e9f, -1e9f};
++#endif
+ 	bool m_isDepthBuffer = false;
+ 	bool m_isPauseScreen = false;
+ 	bool m_isOBScreen = false;
+diff -ruN -x .git -x build -x .DS_Store a/third_party/mupen64plus-libretro-nx/GLideN64/src/GraphicsDrawer.cpp b/third_party/mupen64plus-libretro-nx/GLideN64/src/GraphicsDrawer.cpp
+--- a/third_party/mupen64plus-libretro-nx/GLideN64/src/GraphicsDrawer.cpp
++++ b/third_party/mupen64plus-libretro-nx/GLideN64/src/GraphicsDrawer.cpp
+@@ -1030,8 +1030,84 @@
+ };
+ #endif
+ 
++#ifdef __3DS__
++/* Untextured primitive-colour rects (fades) are left out on purpose: they would make every game
++ * look full screen. */
++static void ctr64NoteDraw(f32 x0, f32 y0, f32 x1, f32 y1)
++{
++	FrameBuffer *buf = frameBufferList().getCurrent();
++	if (buf == nullptr)
++		return;
++	x0 = std::max(x0, gDP.scissor.ulx);
++	y0 = std::max(y0, gDP.scissor.uly);
++	x1 = std::min(x1, gDP.scissor.lrx);
++	y1 = std::min(y1, gDP.scissor.lry);
++	if (x1 <= x0 || y1 <= y0)
++		return;
++	f32 *box = buf->m_ctr64Box;
++	box[0] = std::min(box[0], x0);
++	box[1] = std::min(box[1], y0);
++	box[2] = std::max(box[2], x1);
++	box[3] = std::max(box[3], y1);
++}
++
++/* An opaque black fill erases what is under it: borders painted over the picture at the end of a
++ * frame (Super Mario 64 outside levels) count as empty. Only strips that cross the whole drawn
++ * area and touch one of its edges, or a fill that covers all of it. */
++static void ctr64EraseBox(f32 *box, f32 x0, f32 y0, f32 x1, f32 y1)
++{
++	const bool acrossX = x0 <= box[0] && x1 >= box[2];
++	const bool acrossY = y0 <= box[1] && y1 >= box[3];
++	if (acrossX && acrossY) {
++		box[0] = box[1] = 1e9f;
++		box[2] = box[3] = -1e9f;
++	} else if (acrossX) {
++		if (y0 <= box[1])
++			box[1] = std::max(box[1], y1);
++		else if (y1 >= box[3])
++			box[3] = std::min(box[3], y0);
++	} else if (acrossY) {
++		if (x0 <= box[0])
++			box[0] = std::max(box[0], x1);
++		else if (x1 >= box[2])
++			box[2] = std::min(box[2], x0);
++	}
++}
++
++/* a fill in a visible colour (a sky or background clear) is part of the picture */
++void ctr64NoteFill(f32 x0, f32 y0, f32 x1, f32 y1)
++{
++	ctr64NoteDraw(x0, y0, x1, y1);
++}
++
++void ctr64NoteErase(f32 x0, f32 y0, f32 x1, f32 y1)
++{
++	FrameBuffer *buf = frameBufferList().getCurrent();
++	if (buf == nullptr)
++		return;
++	x0 = std::max(x0, gDP.scissor.ulx);
++	y0 = std::max(y0, gDP.scissor.uly);
++	x1 = std::min(x1, gDP.scissor.lrx);
++	y1 = std::min(y1, gDP.scissor.lry);
++	if (x1 > x0 && y1 > y0)
++		ctr64EraseBox(buf->m_ctr64Box, x0, y0, x1, y1);
++}
++
++/* Triangles count as the whole scissor: the N64 does not clip them to the viewport, so they reach
++ * past it (the road in Mario Kart 64). Games that letterbox do it with the scissor. */
++static void ctr64NoteTriangles()
++{
++	ctr64NoteDraw(0.0f, 0.0f, 4096.0f, 4096.0f);
++}
++#endif
++
+ void GraphicsDrawer::drawTriangles()
+ {
++#ifdef __3DS__
++	/* stashed batches are drawn from here too, with nothing new in `triangles` */
++	if (triangles.num != 0 || !m_stashElements.empty())
++		ctr64NoteTriangles();
++#endif
+ 	CTR64_PROF(2);
+ #ifdef __3DS__
+ 	Ctr64TriVpClip vpclip;
+@@ -1149,6 +1225,9 @@
+ {
+ 	if (_numVtx == 0 || !_canDraw())
+ 		return;
++#ifdef __3DS__
++	ctr64NoteTriangles();
++#endif
+ 
+ 	f32 maxY = 0;
+ 	for (u32 i = 0; i < _numVtx; ++i) {
+@@ -1207,6 +1286,9 @@
+ 	if (_numVtx == 0 || !_canDraw())
+ 		return;
+ #ifdef __3DS__
++	ctr64NoteTriangles();
++#endif
++#ifdef __3DS__
+ 	Ctr64TriVpClip vpclip;
+ #endif
+ 	_prepareDrawTriangle(DrawingState::Triangle);
+@@ -1598,6 +1680,8 @@
+ {
+ 	CTR64_PROF(3);
+ #ifdef __3DS__
++	ctr64NoteDraw(std::min(_params.ulx, _params.lrx), std::min(_params.uly, _params.lry),
++				  std::max(_params.ulx, _params.lrx), std::max(_params.uly, _params.lry));
+ 	/* done in RDRAM alone: no texture to load for it */
+ 	if (ctr64_bg_copy_rects && _params.texrectCmd && gDP.colorImage.size <= G_IM_SIZ_8b) {
+ 		m_texrectDrawer.draw();
+diff -ruN -x .git -x build -x .DS_Store a/third_party/mupen64plus-libretro-nx/GLideN64/src/VI.cpp b/third_party/mupen64plus-libretro-nx/GLideN64/src/VI.cpp
+--- a/third_party/mupen64plus-libretro-nx/GLideN64/src/VI.cpp
++++ b/third_party/mupen64plus-libretro-nx/GLideN64/src/VI.cpp
+@@ -330,11 +330,20 @@
+ 			break;
+ 		case Config::bsOnColorImageChange:
+ #ifdef __3DS__
+-			/* Present on VI_ORIGIN flip (double-buffered backbuffer flips) or when the currently
+-			 * displayed buffer itself was updated (single-buffered). Checking gDP.colorImage.changed
+-			 * alone caused a frame of lag: drawing to backbuffer B triggered a redundant present of
+-			 * frontbuffer A and cleared changed, so the VI_ORIGIN flip to B on the next VI was skipped. */
+-			bNeedSwap = bCFB ? true : (*REG.VI_ORIGIN != VI.lastOrigin || (pBuffer != nullptr ? pBuffer->m_changed : gDP.colorImage.changed != 0));
++		{
++			/* Present on a VI_ORIGIN flip. A change to the displayed buffer alone is presented only
++			 * when the game has shown the same buffer for over half a second (single-buffered): a
++			 * double-buffered game starts drawing into the buffer on screen when its flip lands a VI
++			 * later (video on the second core, Banjo-Kazooie), and presenting that showed the next
++			 * frame early, then the previous one again (ghost trails). The buffer, not the origin:
++			 * interlaced pictures move the origin a line every field. */
++			static u32 shownBuf, sameVIs;
++			const u32 buf = pBuffer != nullptr ? pBuffer->m_startAddress : *REG.VI_ORIGIN;
++			sameVIs = buf != shownBuf ? 0 : sameVIs + 1;
++			shownBuf = buf;
++			bNeedSwap = bCFB || *REG.VI_ORIGIN != VI.lastOrigin ||
++				(sameVIs > 30 && (pBuffer != nullptr ? pBuffer->m_changed : gDP.colorImage.changed != 0));
++		}
+ #else
+ 			bNeedSwap = bCFB ? true : (gDP.colorImage.changed != 0);
+ #endif
+diff -ruN -x .git -x build -x .DS_Store a/third_party/mupen64plus-libretro-nx/GLideN64/src/gDP.cpp b/third_party/mupen64plus-libretro-nx/GLideN64/src/gDP.cpp
+--- a/third_party/mupen64plus-libretro-nx/GLideN64/src/gDP.cpp
++++ b/third_party/mupen64plus-libretro-nx/GLideN64/src/gDP.cpp
+@@ -1267,6 +1267,11 @@
+ #endif
+ }
+ 
++#ifdef __3DS__
++void ctr64NoteErase(f32 x0, f32 y0, f32 x1, f32 y1); /* GraphicsDrawer.cpp */
++void ctr64NoteFill(f32 x0, f32 y0, f32 x1, f32 y1);
++#endif
++
+ void gDPFillRectangle( s32 ulx, s32 uly, s32 lrx, s32 lry )
+ {
+ 	GraphicsDrawer & drawer = dwnd().getDrawer();
+@@ -1316,6 +1321,15 @@
+ 		}
+ 		drawer.drawRect(ulx, uly, lrx, lry);
+ 	}
++
++#ifdef __3DS__
++	if (depthBuffer == dbNone && gDP.otherMode.cycleType == G_CYC_FILL) {
++		if (gDP.rectColor.r + gDP.rectColor.g + gDP.rectColor.b < 0.02f)
++			ctr64NoteErase(f32(ulx), f32(uly), f32(lrx), f32(lry));
++		else
++			ctr64NoteFill(f32(ulx), f32(uly), f32(lrx), f32(lry));
++	}
++#endif
+ 
+ 	if (gDP.otherMode.cycleType == G_CYC_FILL)
+ 		frameBufferList().fillRDRAM(ulx, uly, lrx, lry);
+diff -ruN -x .git -x build -x .DS_Store a/third_party/mupen64plus-libretro-nx/mupen64plus-core/src/device/r4300/cp0.c b/third_party/mupen64plus-libretro-nx/mupen64plus-core/src/device/r4300/cp0.c
+--- a/third_party/mupen64plus-libretro-nx/mupen64plus-core/src/device/r4300/cp0.c
++++ b/third_party/mupen64plus-libretro-nx/mupen64plus-core/src/device/r4300/cp0.c
+@@ -36,6 +36,14 @@
+ #endif
+ 
+ /* global functions */
++/* Exception code into Cause, keeping the pending interrupt bits as the R4300 does. Writing the
++ * whole register lost a timer interrupt (IP7) pending while masked when a TLB miss came first:
++ * the game then waited a whole Count lap (~86 s) for its timer (Conker's Bad Fur Day). */
++void ctr64_exception_cause(uint32_t* cp0_regs, uint32_t code)
++{
++    cp0_regs[CP0_CAUSE_REG] = (cp0_regs[CP0_CAUSE_REG] & UINT32_C(0xFF00)) | code;
++}
++
+ void init_cp0(struct cp0* cp0, unsigned int count_per_op, unsigned int count_per_op_denom_pot, struct new_dynarec_hot_state* new_dynarec_hot_state, const struct interrupt_handler* interrupt_handlers)
+ {
+     cp0->count_per_op = count_per_op;
+@@ -128,7 +136,7 @@
+ 
+     if (!(cp0_regs[CP0_STATUS_REG] & CP0_STATUS_CU1))
+     {
+-        cp0_regs[CP0_CAUSE_REG] = CP0_CAUSE_EXCCODE_CPU | CP0_CAUSE_CE1;
++        ctr64_exception_cause(cp0_regs, CP0_CAUSE_EXCCODE_CPU | CP0_CAUSE_CE1);
+         exception_general(r4300);
+         return 1;
+     }
+@@ -141,7 +149,7 @@
+ 
+     if (!(cp0_regs[CP0_STATUS_REG] & CP0_STATUS_CU2))
+     {
+-        cp0_regs[CP0_CAUSE_REG] = CP0_CAUSE_EXCCODE_CPU | CP0_CAUSE_CE2;
++        ctr64_exception_cause(cp0_regs, CP0_CAUSE_EXCCODE_CPU | CP0_CAUSE_CE2);
+         exception_general(r4300);
+         return 1;
+     }
+@@ -220,9 +228,9 @@
+         cp0_update_count(r4300);
+     }
+ 
+-    cp0_regs[CP0_CAUSE_REG] = (w == 1)
++    ctr64_exception_cause(cp0_regs, (w == 1)
+         ? CP0_CAUSE_EXCCODE_TLBS
+-        : CP0_CAUSE_EXCCODE_TLBL;
++        : CP0_CAUSE_EXCCODE_TLBL);
+ 
+     cp0_regs[CP0_BADVADDR_REG] = address;
+     cp0_regs[CP0_CONTEXT_REG] = (cp0_regs[CP0_CONTEXT_REG] & UINT32_C(0xFF80000F))
+diff -ruN -x .git -x build -x .DS_Store a/third_party/mupen64plus-libretro-nx/mupen64plus-core/src/device/r4300/cp0.h b/third_party/mupen64plus-libretro-nx/mupen64plus-core/src/device/r4300/cp0.h
+--- a/third_party/mupen64plus-libretro-nx/mupen64plus-core/src/device/r4300/cp0.h
++++ b/third_party/mupen64plus-libretro-nx/mupen64plus-core/src/device/r4300/cp0.h
+@@ -245,5 +245,7 @@
+ void TLB_refill_exception(struct r4300_core* r4300, uint32_t address, int w);
+ void exception_general(struct r4300_core* r4300);
+ 
++void ctr64_exception_cause(uint32_t* cp0_regs, uint32_t code);
++
+ #endif /* M64P_DEVICE_R4300_CP0_H */
+ 
+diff -ruN -x .git -x build -x .DS_Store a/third_party/mupen64plus-libretro-nx/mupen64plus-core/src/device/r4300/mips_instructions.def b/third_party/mupen64plus-libretro-nx/mupen64plus-core/src/device/r4300/mips_instructions.def
+--- a/third_party/mupen64plus-libretro-nx/mupen64plus-core/src/device/r4300/mips_instructions.def
++++ b/third_party/mupen64plus-libretro-nx/mupen64plus-core/src/device/r4300/mips_instructions.def
+@@ -119,7 +119,7 @@
+ 
+     DebugMessage(M64MSG_ERROR, "reserved opcode: %" PRIX32 ":%" PRIX32, PCADDR, *fast_mem_access(r4300, PCADDR));
+ 
+-    cp0_regs[CP0_CAUSE_REG] = CP0_CAUSE_EXCCODE_RI;
++    ctr64_exception_cause(cp0_regs, CP0_CAUSE_EXCCODE_RI);
+     exception_general(r4300);
+ }
+ 
+@@ -131,7 +131,7 @@
+ 
+     if (check_cop2_unusable(r4300)) { return; }
+ 
+-    cp0_regs[CP0_CAUSE_REG] = CP0_CAUSE_EXCCODE_RI | CP0_CAUSE_CE2;
++    ctr64_exception_cause(cp0_regs, CP0_CAUSE_EXCCODE_RI | CP0_CAUSE_CE2);
+     exception_general(r4300);
+ }
+ 
+@@ -142,7 +142,7 @@
+     DECLARE_R4300
+     uint32_t* cp0_regs = r4300_cp0_regs(&r4300->cp0);
+ 
+-    cp0_regs[CP0_CAUSE_REG] = CP0_CAUSE_EXCCODE_BP;
++    ctr64_exception_cause(cp0_regs, CP0_CAUSE_EXCCODE_BP);
+     exception_general(r4300);
+ }
+ 
+@@ -1024,7 +1024,7 @@
+     DECLARE_R4300
+     uint32_t* cp0_regs = r4300_cp0_regs(&r4300->cp0);
+ 
+-    cp0_regs[CP0_CAUSE_REG] = CP0_CAUSE_EXCCODE_SYS;
++    ctr64_exception_cause(cp0_regs, CP0_CAUSE_EXCCODE_SYS);
+     exception_general(r4300);
+ }
+ 
+@@ -1037,7 +1037,7 @@
+     uint32_t* cp0_regs = r4300_cp0_regs(&r4300->cp0); \
+     if (cond) \
+     { \
+-        cp0_regs[CP0_CAUSE_REG] = CP0_CAUSE_EXCCODE_TR; \
++        ctr64_exception_cause(cp0_regs, CP0_CAUSE_EXCCODE_TR); \
+         exception_general(r4300); \
+     } \
+     else \
+@@ -1542,7 +1542,7 @@
+     /* Unimplemented Operation */
+     (*r4300_cp1_fcr31(&r4300->cp1)) |= FCR31_CAUSE_UNIMPLOP_BIT;
+ 
+-    cp0_regs[CP0_CAUSE_REG] = CP0_CAUSE_EXCCODE_FPE;
++    ctr64_exception_cause(cp0_regs, CP0_CAUSE_EXCCODE_FPE);
+     exception_general(r4300);
+ }
+ 
+@@ -1588,7 +1588,7 @@
+     /* Unimplemented Operation */
+     (*r4300_cp1_fcr31(&r4300->cp1)) |= FCR31_CAUSE_UNIMPLOP_BIT;
+ 
+-    cp0_regs[CP0_CAUSE_REG] = CP0_CAUSE_EXCCODE_FPE;
++    ctr64_exception_cause(cp0_regs, CP0_CAUSE_EXCCODE_FPE);
+     exception_general(r4300);
+ }
+ 
+diff -ruN -x .git -x build -x .DS_Store a/third_party/mupen64plus-libretro-nx/mupen64plus-core/src/device/r4300/new_dynarec/new_dynarec.c b/third_party/mupen64plus-libretro-nx/mupen64plus-core/src/device/r4300/new_dynarec/new_dynarec.c
+--- a/third_party/mupen64plus-libretro-nx/mupen64plus-core/src/device/r4300/new_dynarec/new_dynarec.c
++++ b/third_party/mupen64plus-libretro-nx/mupen64plus-core/src/device/r4300/new_dynarec/new_dynarec.c
+@@ -3138,6 +3138,15 @@
+ u_int verify_dirty(struct ll_entry * head)
+ {
+   CTR64_DISP(4);
++  if(!head->copy) { /* removed entry: the stub that led here is stale, look the address up again */
++    static int logged;
++    if(!logged) {
++      extern void ctr64_log_line(const char *line);
++      logged=1;
++      ctr64_log_line("stale dirty stub: looked up again");
++    }
++    return head->vaddr;
++  }
+   void *source = NULL;
+   if((u_int)(head->start-0x80000000u)<0x800000u) {
+     source=(void *)((uintptr_t)g_dev.rdram.dram+(head->start-0x80000000u));
+@@ -3286,6 +3295,23 @@
+   return ll_add_32(head,vaddr,0,addr,clean_addr,start,copy,length);
+ }
+ 
++/* ctr64-single-game: a dirty stub holds a pointer to its jump_dirty entry and can still run after
++ * the entry is removed (Conker: data abort in verify_dirty, the entry's memory reused). Removed
++ * dirty entries are marked (copy NULL) and freed only after CTR64_ZOMBIES more removals. */
++#define CTR64_ZOMBIES 8192 /* a power of two */
++static struct ll_entry *ctr64_zombie[CTR64_ZOMBIES];
++static u_int ctr64_zombie_pos;
++
++static void ll_free_entry(struct ll_entry *e)
++{
++  if(e->addr!=e->clean_addr) { /* jump_dirty */
++    e->copy=NULL;
++    u_int i=__sync_fetch_and_add(&ctr64_zombie_pos,1)&(CTR64_ZOMBIES-1);
++    e=__sync_lock_test_and_set(&ctr64_zombie[i],e);
++  }
++  free(e);
++}
++
+ static void ll_remove_matching_addrs(struct ll_entry **head,intptr_t addr,int shift)
+ {
+   struct ll_entry **cur=head;
+@@ -3308,7 +3334,7 @@
+       inv_debug("EXP: Remove pointer to %x (%x)\n",(intptr_t)(*cur)->addr,(*cur)->vaddr);
+       remove_hash((*cur)->vaddr);
+       next=(*cur)->next;
+-      free(*cur);
++      ll_free_entry(*cur);
+       *cur=next;
+     }
+     else
+@@ -3338,7 +3364,7 @@
+         }
+       }
+       next=cur->next;
+-      free(cur);
++      ll_free_entry(cur);
+       cur=next;
+     }
+   }
+@@ -5216,7 +5242,7 @@
+     struct new_dynarec_hot_state* state = &r4300->new_dynarec_hot_state;
+     r4300->delay_slot = state->pcaddr & 1;
+     state->pcaddr &= ~1;
+-    state->cp0_regs[CP0_CAUSE_REG] = CP0_CAUSE_EXCCODE_CPU | CP0_CAUSE_CE1;
++    ctr64_exception_cause(state->cp0_regs, CP0_CAUSE_EXCCODE_CPU | CP0_CAUSE_CE1);
+     exception_general(r4300);
+     return get_addr_ht(state->pcaddr);
+ }

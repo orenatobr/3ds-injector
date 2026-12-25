@@ -96,6 +96,13 @@ public static class Injection
     /// </summary>
     public static uint SuggestId(byte[] rom, uint first, uint last) => first + Bin.Crc32(rom) % (last - first + 1);
 
+    /// <summary>
+    /// The unique ID for an N64 ROM: the one a game the author already installed has (so the new CIA replaces it), otherwise
+    /// a stable one from the ROM's contents.
+    /// </summary>
+    public static uint SuggestN64Id(byte[] bigEndianRom) =>
+        N64Catalog.Known.TryGetValue(N64RomInfo.Read(bigEndianRom).Crc, out var k) ? k.UniqueId : SuggestId(bigEndianRom, N64IdFirst, N64IdLast);
+
     /// <summary>Checks a GBA template and tells what the UI needs to know about it.</summary>
     /// <returns>A short description, and whether the VC art style works with it.</returns>
     /// <exception cref="InjectorException">The file is not a usable template.</exception>
@@ -226,7 +233,7 @@ public static class Injection
         using var art = MakeArt(ArtOf(GameSystem.N64, r.Title, r.Style, r.Picture, r.Year, r.Label, r.GreenFrame, r.VcTemplatePath));
         var notes = new List<string>(art.Notes);
 
-        var id = r.UniqueId ?? SuggestId(z64, N64IdFirst, N64IdLast);
+        var id = r.UniqueId ?? SuggestN64Id(z64);
         log?.Report("Building the CIA");
         var cia = N64Injector.Inject(rom, new N64Options
         {

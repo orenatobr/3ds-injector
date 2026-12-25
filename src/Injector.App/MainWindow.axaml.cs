@@ -205,11 +205,13 @@ public sealed partial class MainWindow : Window
             {
                 var z64 = N64RomInfo.ToBigEndian(data);
                 _n64 = N64RomInfo.Read(z64);
-                _suggestedId = Injection.SuggestId(z64, Injection.N64IdFirst, Injection.N64IdLast);
+                _suggestedId = Injection.SuggestN64Id(z64);
+                var known = N64Catalog.Known.TryGetValue(_n64.Crc, out var k) ? k : default;
                 var big = data.Length >= 64 << 20;
                 SetStatus(RomDot, RomStatus, "good", $"{(_n64.InternalName.Length > 0 ? _n64.InternalName : "N64 ROM")}, {data.Length / 1024.0 / 1024.0:0.#} MiB");
                 if (big && !_titleEdited) BigMem.IsChecked = true;
-                SetDefaults(CleanTitle(stem));
+                SetDefaults(known.Title ?? CleanTitle(stem));
+                if (known.Year > 0 && string.IsNullOrWhiteSpace(YearBox.Text)) YearBox.Text = known.Year.ToString(CultureInfo.InvariantCulture);
             }
         }
         catch (Exception e) when (e is InjectorException or IOException or UnauthorizedAccessException)

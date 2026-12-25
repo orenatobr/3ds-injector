@@ -1,0 +1,31 @@
+# Changelog
+
+All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the
+project uses [semantic versioning](https://semver.org/).
+
+## [Unreleased]
+
+## [1.0.0] - 2026-12-25
+
+First release.
+
+### Added
+
+- macOS app (Apple silicon) and Windows exe (x64) with the same window: two system tiles, per field checks, a live icon and
+  banner preview, and a CIA written next to the ROM.
+- **Game Boy Advance**: injects a ROM into a Virtual Console template CIA that you provide (the ROM padded to a power of two,
+  the 864 byte footer with its size and save type, the title ID in the NCCH and the extended header, icon and banner). Save
+  memory is detected from the ROM's library strings (SRAM, FRAM, EEPROM, Flash 512 Kbit and 1 Mbit, clock), with all sixteen
+  save types selectable by hand. Re-injecting the ROM of a real Virtual Console CIA reproduces that CIA byte for byte.
+- **Nintendo 64**: one CIA per game, running on ctr64 0.9.6 (built in, nothing to provide). `.z64`, `.v64` and `.n64` ROMs are
+  accepted, the settings file of the game is editable, and the 178 MB memory mode is a checkbox (suggested for 64 MiB ROMs).
+  Re-injecting the ROM of a CIA that ran on a New 3DS reproduces that CIA byte for byte.
+- Icon and banner in two styles: the app's own flat design, or the 3D Virtual Console look taken from your GBA template
+  (green or purple frame, name plate with the release year).
+- Optional title screen download from the public libretro-thumbnails collection, only when you press the button.
+- Stable title IDs: the same ROM always gets the same ID, so installing a new CIA replaces the old title. The 31 N64 games the
+  author had already installed keep their IDs, names and years.
+- `install.sh` and `install.ps1`, which check the SHA-256 of the download.
+- Self tests inside the shipped binaries (`INJECTOR_SELFTEST=1`, `INJECTOR_UITEST=1`) and 66 unit tests; CI runs them on Linux,
+  macOS and Windows.
+- `ctr64/`: the patch, the rebuild script and the notes that go with the GPL source obligation.

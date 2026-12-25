@@ -16,7 +16,9 @@ internal static class UiSelfTest
             Console.WriteLine(ok ? $"PASS {name}" : $"FAIL {name}");
             if (!ok) failures++;
         }
-        var dir = Directory.CreateTempSubdirectory("injector-uitest-").FullName;
+        var dir = Environment.GetEnvironmentVariable("INJECTOR_TESTDIR") is { Length: > 0 } fixedDir
+            ? Directory.CreateDirectory(fixedDir).FullName
+            : Directory.CreateTempSubdirectory("injector-uitest-").FullName;
         try
         {
             var tpl = Path.Combine(dir, "t.cia");
@@ -38,6 +40,7 @@ internal static class UiSelfTest
             await Task.Delay(600); await Pump();
             Check("GBA ready to build" + (w.CanBuild ? "" : " (" + w.Hint + ")"), w.CanBuild);
             Check("preview drawn", w.IconShown);
+            if (Environment.GetEnvironmentVariable("INJECTOR_SCREENSHOTS") is { Length: > 0 }) { w.UsePicture(DemoPicture()); w.Height = 1180; await Task.Delay(600); await Pump(); }
             Shot(w, "gba-ready");
             var gbaResult = await w.BuildAsync();
             Shot(w, "gba-done");
@@ -78,6 +81,22 @@ internal static class UiSelfTest
         if (Environment.GetEnvironmentVariable("INJECTOR_SCREENSHOTS") is not { Length: > 0 } dir) return;
         Directory.CreateDirectory(dir);
         w.CaptureRenderedFrame()?.Save(Path.Combine(dir, name + ".png"));
+    }
+
+    /// <summary>A made-up title screen for the pictures of the window.</summary>
+    private static byte[] DemoPicture()
+    {
+        using var bmp = new SkiaSharp.SKBitmap(320, 240);
+        using (var c = new SkiaSharp.SKCanvas(bmp))
+        {
+            using var shader = SkiaSharp.SKShader.CreateLinearGradient(new(0, 0), new(320, 240), [new SkiaSharp.SKColor(30, 60, 140), new SkiaSharp.SKColor(230, 120, 40)], SkiaSharp.SKShaderTileMode.Clamp);
+            using var back = new SkiaSharp.SKPaint { Shader = shader };
+            c.DrawRect(0, 0, 320, 240, back);
+            using var ink = new SkiaSharp.SKPaint { Color = SkiaSharp.SKColors.White, IsAntialias = true };
+            using var font = new SkiaSharp.SKFont(SkiaSharp.SKTypeface.Default, 44);
+            c.DrawText("MY GAME", 160, 130, SkiaSharp.SKTextAlign.Center, font, ink);
+        }
+        return Injector.Core.Art.Images.Png(bmp);
     }
 
     private static Task Pump() => Dispatcher.UIThread.InvokeAsync(() => { }).GetTask();
