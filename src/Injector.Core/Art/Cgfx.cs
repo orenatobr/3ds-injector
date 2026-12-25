@@ -10,8 +10,12 @@ public enum PicaFormat
     Rgba8 = 0,
     /// <summary>16 bit, 4 bits per channel.</summary>
     Rgba4 = 4,
+    /// <summary>16 bit, 5 bits red, 6 green, 5 blue.</summary>
+    Rgb565 = 3,
     /// <summary>Luminance and alpha, 8 bits each, stored as A, L.</summary>
     La8 = 5,
+    /// <summary>Luminance, 8 bits.</summary>
+    L8 = 7,
     /// <summary>4x4 ETC1 blocks.</summary>
     Etc1 = 12,
 }
@@ -30,6 +34,10 @@ public sealed class Cgfx(byte[] data)
 {
     /// <summary>The file, modified in place by <see cref="Replace"/>.</summary>
     public byte[] Data { get; } = data;
+
+    /// <summary>The models of the file with their skeleton, meshes, materials and skeletal animations.</summary>
+    /// <exception cref="InjectorException">The data is not a CGFX this reader understands.</exception>
+    public IReadOnlyList<CgfxModel> Models() => new CgfxReader(Data).ReadModels();
 
     /// <summary>Texture table by name.</summary>
     /// <exception cref="InjectorException">The data is not a CGFX this reader understands.</exception>
@@ -113,6 +121,7 @@ public static class Pica
     /// <summary>Decodes tiled texels (the first mip level) to a bitmap.</summary>
     public static SKBitmap Decode(byte[] d, int offset, int w, int h, PicaFormat fmt)
     {
+        if (fmt == PicaFormat.Etc1) return Etc1.Decode(d, offset, w, h);
         var bmp = new SKBitmap(w, h, SKColorType.Rgba8888, SKAlphaType.Unpremul);
         var px = new SKColor[w * h];
         var i = offset;
@@ -122,6 +131,10 @@ public static class Pica
             {
                 case PicaFormat.Rgba8: px[y * w + x] = new SKColor(d[i + 3], d[i + 2], d[i + 1], d[i]); i += 4; break;
                 case PicaFormat.La8: px[y * w + x] = new SKColor(d[i + 1], d[i + 1], d[i + 1], d[i]); i += 2; break;
+                case PicaFormat.L8: px[y * w + x] = new SKColor(d[i], d[i], d[i]); i += 1; break;
+                case PicaFormat.Rgb565:
+                    int c = d[i] | d[i + 1] << 8;
+                    px[y * w + x] = new SKColor((byte)((c >> 11 & 31) * 255 / 31), (byte)((c >> 5 & 63) * 255 / 63), (byte)((c & 31) * 255 / 31)); i += 2; break;
                 case PicaFormat.Rgba4:
                     int v = d[i] | d[i + 1] << 8;
                     px[y * w + x] = new SKColor((byte)((v >> 12) * 17), (byte)((v >> 8 & 15) * 17), (byte)((v >> 4 & 15) * 17), (byte)((v & 15) * 17)); i += 2; break;
