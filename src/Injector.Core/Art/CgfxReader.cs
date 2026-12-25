@@ -41,7 +41,7 @@ internal sealed class CgfxReader(byte[] d)
                 var shapeIndex = I32(m + 0x18);
                 if (shapeIndex < 0 || shapeIndex >= shapes.Count) continue;
                 // Meshes can share a shape: every use of it costs its triangles again, so it is charged each time.
-                Spend(shapes[shapeIndex].SubMeshes.Sum(sm => (long)sm.Triangles.Length));
+                Spend(1 + shapes[shapeIndex].SubMeshes.Sum(sm => 1L + sm.Triangles.Length));
                 meshes.Add(new CgfxMesh(shapes[shapeIndex], I32(m + 0x1C), d[m + 0x24] != 0, d[m + 0x25]));
             }
             models.Add(new CgfxModel(name, bones, meshes, materials, animations));
