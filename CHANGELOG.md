@@ -5,6 +5,8 @@ project uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-25
+
 ### Added
 
 - **The preview shows the real 3D banner.** The banner preview is animated: the app reads the 3D model of the banner (its skeleton,
