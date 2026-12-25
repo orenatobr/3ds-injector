@@ -69,6 +69,7 @@ public sealed partial class MainWindow : Window
         if (_settings.Mode == "n64") ModeN64.IsChecked = true;
         _loading = false;
         if (_settings.GbaTemplate is { } t && File.Exists(t)) SetTemplate(t);
+        if (!_templateOk) SetStatus(TemplateDot, TemplateStatus, "warn", "Required: choose any GBA Virtual Console CIA of yours (for example one from /cias/gba on your 3DS)");
         SwitchMode();
     }
 

@@ -5,6 +5,13 @@ project uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.1.2] - 2026-12-25
+
+### Changed
+
+- Before a template is chosen, the template row says in amber that it is required and where to find one (any CIA from
+  `/cias/gba` on the console), instead of the neutral "No template chosen" that was easy to read as optional.
+
 ## [1.1.1] - 2026-12-25
 
 ### Fixed
