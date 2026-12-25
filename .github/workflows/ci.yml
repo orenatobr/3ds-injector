@@ -1,0 +1,196 @@
+name: ci
+
+# Unit tests and both self tests on Linux, then the macOS app and the Windows exe are built and their own self tests and
+# install scripts are run on real macOS and Windows runners. Started by hand with a release tag, it also attaches the two
+# builds to that release (the release itself is created by hand first, pointing at main).
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to attach the builds to, for example v1.0.0 (empty: only build and test)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Fonts for the headless renderer
+        run: sudo apt-get update && sudo apt-get install -y libfontconfig1 fonts-dejavu-core
+      - name: Build (warnings are errors)
+        run: dotnet build -c Release
+      - name: Unit tests
+        run: dotnet test -c Release --no-build --logger "trx;LogFileName=results.trx"
+      - name: Engine self test
+        run: INJECTOR_SELFTEST=1 dotnet run -c Release --no-build --project src/Injector.App
+      - name: UI self test (headless) and screenshots
+        run: INJECTOR_UITEST=1 INJECTOR_DATA="$RUNNER_TEMP/data" INJECTOR_SCREENSHOTS="$RUNNER_TEMP/shots" dotnet run -c Release --no-build --project src/Injector.App
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ui-screenshots
+          path: ${{ runner.temp }}/shots
+
+  macos:
+    needs: test
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Build the app
+        run: bash packaging/macos.sh
+      - name: Self tests of the packaged app
+        run: |
+          app=dist/ThreeDSInjector.app/Contents/MacOS/ThreeDSInjector
+          INJECTOR_SELFTEST=1 "$app" | tee engine.out
+          grep -q "ALL OK" engine.out
+          INJECTOR_UITEST=1 INJECTOR_DATA="$RUNNER_TEMP/data" "$app" | tee ui.out
+          grep -q "ALL PASS" ui.out
+      - name: install.sh against this build, and a wrong checksum
+        run: |
+          python3 -m http.server 8765 --bind 127.0.0.1 --directory dist >/dev/null 2>&1 &
+          server=$!
+          sleep 2
+          dest="$RUNNER_TEMP/Applications"; mkdir -p "$dest"
+          INJECTOR_RELEASE_URL=http://127.0.0.1:8765 INJECTOR_APP_DIR="$dest" bash install.sh
+          test -x "$dest/ThreeDSInjector.app/Contents/MacOS/ThreeDSInjector"
+          mkdir "$RUNNER_TEMP/bad"; cp dist/ThreeDSInjector-macos-arm64.zip "$RUNNER_TEMP/bad/"
+          echo "0000000000000000000000000000000000000000000000000000000000000000  x" > "$RUNNER_TEMP/bad/ThreeDSInjector-macos-arm64.zip.sha256"
+          python3 -m http.server 8766 --bind 127.0.0.1 --directory "$RUNNER_TEMP/bad" >/dev/null 2>&1 &
+          bad=$!
+          sleep 2
+          if INJECTOR_RELEASE_URL=http://127.0.0.1:8766 INJECTOR_APP_DIR="$RUNNER_TEMP/none" bash install.sh; then echo "accepted a wrong checksum"; exit 1; fi
+          kill $server $bad
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-app
+          path: |
+            dist/ThreeDSInjector-macos-arm64.zip
+            dist/ThreeDSInjector-macos-arm64.zip.sha256
+
+  windows:
+    needs: test
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      DIST: ${{ github.workspace }}\dist
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Build the exe
+        shell: bash
+        run: bash packaging/windows.sh
+      - name: Self tests of the exe
+        shell: pwsh
+        run: |
+          $exe = Join-Path $env:DIST 'ThreeDSInjector-windows-x64.exe'
+          function Run($var, $marker) {
+              Set-Item "env:$var" '1'
+              $out = Join-Path $env:RUNNER_TEMP "$var.out"; $err = Join-Path $env:RUNNER_TEMP "$var.err"
+              $p = Start-Process -FilePath $exe -PassThru -Wait -RedirectStandardOutput $out -RedirectStandardError $err
+              Get-Content $out | Select-Object -Last 30
+              Get-Content $err -ErrorAction SilentlyContinue | Select-Object -Last 20
+              Remove-Item "env:$var"
+              if ($p.ExitCode -ne 0 -or -not (Select-String -Path $out -SimpleMatch $marker -Quiet)) { throw "$var failed (exit code $($p.ExitCode))" }
+          }
+          $env:INJECTOR_DATA = Join-Path $env:RUNNER_TEMP 'data'
+          Run 'INJECTOR_SELFTEST' 'ALL OK'
+          Run 'INJECTOR_UITEST' 'ALL PASS'
+      - name: install.ps1 and install.sh against this build, and a wrong checksum
+        shell: pwsh
+        run: |
+          $server = Start-Process python -ArgumentList '-m', 'http.server', '8765', '--bind', '127.0.0.1', '--directory', $env:DIST -PassThru -WindowStyle Hidden
+          try {
+              Start-Sleep -Seconds 3
+              $want = ((Get-Content (Join-Path $env:DIST 'ThreeDSInjector-windows-x64.exe.sha256') -TotalCount 1) -split '\s+')[0]
+              $env:INJECTOR_RELEASE_URL = 'http://127.0.0.1:8765'
+
+              $env:INJECTOR_INSTALL_DIR = Join-Path $env:RUNNER_TEMP 'inst-ps1'
+              & ./install.ps1
+              $installed = Join-Path $env:INJECTOR_INSTALL_DIR 'ThreeDSInjector.exe'
+              if ((Get-FileHash -Algorithm SHA256 $installed).Hash -ne $want) { throw 'install.ps1 installed a different file' }
+              $lnk = Join-Path ([Environment]::GetFolderPath('Programs')) 'ThreeDSInjector.lnk'
+              if (-not (Test-Path $lnk)) { throw 'install.ps1 made no Start Menu shortcut' }
+              Remove-Item $lnk
+
+              $env:INJECTOR_INSTALL_DIR = Join-Path $env:RUNNER_TEMP 'inst-sh'
+              bash ./install.sh
+              if ($LASTEXITCODE -ne 0) { throw 'install.sh failed' }
+              if ((Get-FileHash -Algorithm SHA256 (Join-Path $env:INJECTOR_INSTALL_DIR 'ThreeDSInjector.exe')).Hash -ne $want) { throw 'install.sh installed a different file' }
+
+              $bad = Join-Path $env:RUNNER_TEMP 'bad'; New-Item -ItemType Directory $bad | Out-Null
+              Copy-Item (Join-Path $env:DIST 'ThreeDSInjector-windows-x64.exe') $bad
+              Set-Content (Join-Path $bad 'ThreeDSInjector-windows-x64.exe.sha256') ('0' * 64 + '  x')
+              $badServer = Start-Process python -ArgumentList '-m', 'http.server', '8766', '--bind', '127.0.0.1', '--directory', $bad -PassThru -WindowStyle Hidden
+              try {
+                  Start-Sleep -Seconds 3
+                  $env:INJECTOR_RELEASE_URL = 'http://127.0.0.1:8766'
+                  $env:INJECTOR_INSTALL_DIR = Join-Path $env:RUNNER_TEMP 'inst-bad'
+                  $failed = $false
+                  try { & ./install.ps1 } catch { $failed = $true }
+                  if (-not $failed) { throw 'install.ps1 accepted a wrong checksum' }
+              } finally { Stop-Process -Id $badServer.Id -Force -ErrorAction SilentlyContinue }
+          } finally { Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue }
+          $global:LASTEXITCODE = 0
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-exe
+          path: |
+            ${{ env.DIST }}\ThreeDSInjector-windows-x64.exe
+            ${{ env.DIST }}\ThreeDSInjector-windows-x64.exe.sha256
+
+  release:
+    needs: [macos, windows]
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.tag != '' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: "{macos-app,windows-exe}"
+          path: dist
+          merge-multiple: true
+      - name: Check that the tag is a release tag at the commit this run built
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "the tag must look like v1.2.3"; exit 1; }
+          tag_sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/$TAG" --jq .sha)
+          [ "$tag_sha" = "$GITHUB_SHA" ] || { echo "$TAG is at $tag_sha but this run built $GITHUB_SHA: start the workflow on the commit of the tag"; exit 1; }
+      - name: Record where the builds came from (verify with gh attestation verify)
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: |
+            dist/ThreeDSInjector-macos-arm64.zip
+            dist/ThreeDSInjector-windows-x64.exe
+      - name: Attach the builds to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: gh release upload "$TAG" dist/ThreeDSInjector-macos-arm64.zip dist/ThreeDSInjector-macos-arm64.zip.sha256 dist/ThreeDSInjector-windows-x64.exe dist/ThreeDSInjector-windows-x64.exe.sha256 --clobber --repo "$GITHUB_REPOSITORY"
