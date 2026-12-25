@@ -1,0 +1,132 @@
+using Injector.Core.Formats;
+using SkiaSharp;
+
+namespace Injector.Core.Art;
+
+/// <summary>PICA200 texture formats a banner model uses, and their tiled layout.</summary>
+public enum PicaFormat
+{
+    /// <summary>32 bit, stored as A, B, G, R.</summary>
+    Rgba8 = 0,
+    /// <summary>16 bit, 4 bits per channel.</summary>
+    Rgba4 = 4,
+    /// <summary>Luminance and alpha, 8 bits each, stored as A, L.</summary>
+    La8 = 5,
+    /// <summary>4x4 ETC1 blocks.</summary>
+    Etc1 = 12,
+}
+
+/// <summary>Where a texture lives inside a CGFX file.</summary>
+/// <param name="Width">Width in texels.</param>
+/// <param name="Height">Height in texels.</param>
+/// <param name="Format">Texel format.</param>
+/// <param name="Offset">Offset of the texel data in the CGFX.</param>
+/// <param name="Size">Bytes of texel data, all mip levels.</param>
+/// <param name="Mips">Number of mip levels.</param>
+public sealed record CgfxTexture(int Width, int Height, PicaFormat Format, int Offset, int Size, int Mips);
+
+/// <summary>Reads and patches the textures of a CGFX model (the 3D banner of a 3DS title).</summary>
+public sealed class Cgfx(byte[] data)
+{
+    /// <summary>The file, modified in place by <see cref="Replace"/>.</summary>
+    public byte[] Data { get; } = data;
+
+    /// <summary>Texture table by name.</summary>
+    /// <exception cref="InjectorException">The data is not a CGFX this reader understands.</exception>
+    public Dictionary<string, CgfxTexture> Textures()
+    {
+        var d = Data;
+        if (d.Length < 0x30 || !d.AsSpan(0, 4).SequenceEqual("CGFX"u8) || !d.AsSpan(0x14, 4).SequenceEqual("DATA"u8))
+            throw new InjectorException("The banner model is not a CGFX file.");
+        var count = (int)Bin.U32(d, 0x1C + 8);
+        var dict = 0x1C + 12 + (int)Bin.U32(d, 0x1C + 12);
+        if (!d.AsSpan(dict, 4).SequenceEqual("DICT"u8)) throw new InjectorException("The CGFX has no texture dictionary.");
+        var o = new Dictionary<string, CgfxTexture>();
+        for (var i = 0; i < count; i++)
+        {
+            var e = dict + 0x1C + i * 16;
+            var nameAt = e + 8 + (int)Bin.U32(d, e + 8);
+            var name = System.Text.Encoding.ASCII.GetString(d, nameAt, Array.IndexOf(d, (byte)0, nameAt) - nameAt);
+            var obj = e + 12 + (int)Bin.U32(d, e + 12);
+            if (!d.AsSpan(obj + 4, 4).SequenceEqual("TXOB"u8)) throw new InjectorException("A CGFX texture has an unknown layout.");
+            int h = (int)Bin.U32(d, obj + 0x18), w = (int)Bin.U32(d, obj + 0x1C);
+            var mips = (int)Bin.U32(d, obj + 0x28);
+            var fmt = (PicaFormat)Bin.U32(d, obj + 0x34);
+            var img = obj + 0x38 + (int)Bin.U32(d, obj + 0x38);
+            var size = (int)Bin.U32(d, img + 8);
+            var at = img + 12 + (int)Bin.U32(d, img + 12);
+            o[name] = new CgfxTexture(w, h, fmt, at, size, mips);
+        }
+        return o;
+    }
+
+    /// <summary>Overwrites the texel data of <paramref name="t"/>; the length must match.</summary>
+    public void Replace(CgfxTexture t, byte[] texels)
+    {
+        if (texels.Length != t.Size) throw new InjectorException("The new texture does not have the size of the one it replaces.");
+        texels.CopyTo(Data, t.Offset);
+    }
+}
+
+/// <summary>Tiling and texel encoding for PICA200 textures.</summary>
+public static class Pica
+{
+    private static readonly int[] ZOrder = Enumerable.Range(0, 64)
+        .OrderBy(p => Enumerable.Range(0, 3).Sum(b => (((p % 8) >> b) & 1) << (2 * b) | (((p / 8) >> b) & 1) << (2 * b + 1))).ToArray();
+
+    /// <summary>Pixel position of each texel in storage order: 8x8 tiles left to right, top to bottom, Z order inside.</summary>
+    public static IEnumerable<(int X, int Y)> Order(int w, int h)
+    {
+        for (var ty = 0; ty < h; ty += 8)
+            for (var tx = 0; tx < w; tx += 8)
+                foreach (var p in ZOrder) yield return (tx + p % 8, ty + p / 8);
+    }
+
+    /// <summary>Encodes a bitmap of exactly w x h as tiled texels.</summary>
+    public static byte[] Encode(SKBitmap bmp, PicaFormat fmt)
+    {
+        var (w, h) = (bmp.Width, bmp.Height);
+        var px = bmp.Pixels;
+        var bpp = fmt switch { PicaFormat.Rgba8 => 4, PicaFormat.Rgba4 or PicaFormat.La8 => 2, _ => throw new InjectorException("Unsupported texture format.") };
+        var o = new byte[w * h * bpp];
+        var i = 0;
+        foreach (var (x, y) in Order(w, h))
+        {
+            var c = px[y * w + x];
+            switch (fmt)
+            {
+                case PicaFormat.Rgba8: o[i++] = c.Alpha; o[i++] = c.Blue; o[i++] = c.Green; o[i++] = c.Red; break;
+                case PicaFormat.La8:
+                    o[i++] = c.Alpha; o[i++] = (byte)((c.Red * 299 + c.Green * 587 + c.Blue * 114) / 1000); break;
+                default:
+                    var v = (Q4(c.Red) << 12) | (Q4(c.Green) << 8) | (Q4(c.Blue) << 4) | Q4(c.Alpha);
+                    o[i++] = (byte)v; o[i++] = (byte)(v >> 8); break;
+            }
+        }
+        return o;
+
+        static int Q4(byte v) => (v * 15 + 127) / 255;
+    }
+
+    /// <summary>Decodes tiled texels (the first mip level) to a bitmap.</summary>
+    public static SKBitmap Decode(byte[] d, int offset, int w, int h, PicaFormat fmt)
+    {
+        var bmp = new SKBitmap(w, h, SKColorType.Rgba8888, SKAlphaType.Unpremul);
+        var px = new SKColor[w * h];
+        var i = offset;
+        foreach (var (x, y) in Order(w, h))
+        {
+            switch (fmt)
+            {
+                case PicaFormat.Rgba8: px[y * w + x] = new SKColor(d[i + 3], d[i + 2], d[i + 1], d[i]); i += 4; break;
+                case PicaFormat.La8: px[y * w + x] = new SKColor(d[i + 1], d[i + 1], d[i + 1], d[i]); i += 2; break;
+                case PicaFormat.Rgba4:
+                    int v = d[i] | d[i + 1] << 8;
+                    px[y * w + x] = new SKColor((byte)((v >> 12) * 17), (byte)((v >> 8 & 15) * 17), (byte)((v >> 4 & 15) * 17), (byte)((v & 15) * 17)); i += 2; break;
+                default: throw new InjectorException("Unsupported texture format.");
+            }
+        }
+        bmp.Pixels = px;
+        return bmp;
+    }
+}
