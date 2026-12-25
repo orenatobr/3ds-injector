@@ -11,7 +11,7 @@ trap 'rm -rf "$WORK"' EXIT
 mkdir -p "$DIST"
 rm -f "$DIST/NewerSuperUltimateInjector-windows-x64.exe" "$DIST/NewerSuperUltimateInjector-windows-x64.exe.sha256"
 
-dotnet publish "$ROOT/src/Injector.App" -c Release -r win-x64 --self-contained true \
+dotnet publish "$ROOT/src/Injector.App"${TEMPLATE:+ -p:GbaTemplate="$TEMPLATE"} -c Release -r win-x64 --self-contained true \
   -p:Version="$VERSION" -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true \
   -p:EnableCompressionInSingleFile=true -p:DebugType=None -p:DebugSymbols=false -o "$WORK/out" -v q
 cp "$WORK/out/NewerSuperUltimateInjector.exe" "$DIST/NewerSuperUltimateInjector-windows-x64.exe"

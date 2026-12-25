@@ -69,7 +69,41 @@ public sealed partial class MainWindow : Window
         if (_settings.Mode == "n64") ModeN64.IsChecked = true;
         _loading = false;
         if (_settings.GbaTemplate is { } t && File.Exists(t)) SetTemplate(t);
+        if (!_templateOk) SetStatus(TemplateDot, TemplateStatus, "warn", "Looking for a GBA Virtual Console CIA in your Downloads, Documents and Desktop folders...");
         SwitchMode();
+        if (EmbeddedTemplate() is { } built)
+        {
+            // a private build with the template inside: nothing to choose
+            var path = Path.Combine(AppSettings.Folder, "gba-vc-template.cia");
+            Directory.CreateDirectory(AppSettings.Folder);
+            if (!File.Exists(path) || new FileInfo(path).Length != built.Length) File.WriteAllBytes(path, built);
+            SetTemplate(path);
+            TemplateCard.IsVisible = false;
+        }
+        else if (!_templateOk && Environment.GetEnvironmentVariable("INJECTOR_UITEST") != "1") _ = FindTemplateAsync();
+    }
+
+    private static byte[]? EmbeddedTemplate()
+    {
+        using var s = Assembly.GetExecutingAssembly().GetManifestResourceStream("gba-vc-template.cia");
+        if (s is null) return null;
+        using var m = new MemoryStream();
+        s.CopyTo(m);
+        return m.ToArray();
+    }
+
+    /// <summary>Searches the usual folders for a template, so that nobody has to browse for one.</summary>
+    internal async Task FindTemplateAsync(IEnumerable<string>? roots = null)
+    {
+        var found = await Task.Run(() => TemplateFinder.Find(roots ?? TemplateFinder.DefaultRoots()));
+        if (_templateOk) return;   // the user chose one meanwhile
+        if (found is not null)
+        {
+            SetTemplate(found);
+            if (_templateOk) TemplateStatus.Text = $"Found by itself in {Path.GetDirectoryName(found)}. Browse if it is not the one you want. {TemplateStatus.Text}";
+            return;
+        }
+        SetStatus(TemplateDot, TemplateStatus, "warn", "Required: choose any GBA Virtual Console CIA of yours (for example one from /cias/gba on your 3DS). None was found in Downloads, Documents or Desktop.");
     }
 
     // ---- state helpers -------------------------------------------------------------------------------------------
@@ -456,5 +490,6 @@ public sealed partial class MainWindow : Window
     internal string RomStatusText => RomStatus.Text ?? "";
     internal bool UsePicture(byte[] data) { SetPicture(data, "test"); return _picture is not null; }
     internal void ClearPicture() => SetPicture(null, null);
+    internal bool TemplateChosen => _templateOk;
     internal bool IconShown => IconPreview.Source is not null && BannerPreview.Source is not null;
 }

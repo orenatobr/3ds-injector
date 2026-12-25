@@ -17,9 +17,11 @@ public sealed class AppSettings
     /// <summary>Last mode: <c>gba</c> or <c>n64</c>.</summary>
     public string Mode { get; set; } = "gba";
 
-    private static string File_ => Path.Combine(
-        Environment.GetEnvironmentVariable("INJECTOR_DATA") ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "NewerSuperUltimateInjector"),
-        "settings.json");
+    /// <summary>The folder of the app's own data.</summary>
+    public static string Folder { get; } =
+        Environment.GetEnvironmentVariable("INJECTOR_DATA") ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "NewerSuperUltimateInjector");
+
+    private static string File_ => Path.Combine(Folder, "settings.json");
 
     /// <summary>Loads the settings; a missing or damaged file gives the defaults.</summary>
     public static AppSettings Load()

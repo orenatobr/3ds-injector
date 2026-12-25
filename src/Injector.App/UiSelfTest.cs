@@ -21,7 +21,8 @@ internal static class UiSelfTest
             : Directory.CreateTempSubdirectory("injector-uitest-").FullName;
         try
         {
-            var tpl = Path.Combine(dir, "t.cia");
+            var tpl = Path.Combine(dir, "GBA", "t.cia");
+            Directory.CreateDirectory(Path.GetDirectoryName(tpl)!);
             File.WriteAllBytes(tpl, Synthetic.GbaTemplate());
             var gba = Path.Combine(dir, "My Game (Europe).gba");
             File.WriteAllBytes(gba, Synthetic.GbaRom(1 << 20, "MYGAME", "ABCD", "FLASH1M_V103"));
@@ -37,7 +38,9 @@ internal static class UiSelfTest
             w.ClearPicture();
             await Pump();
             Check("starts unable to build", !w.CanBuild && w.Hint.Contains("choose a ROM"));
-            w.SetTemplate(tpl);
+            Check("no template at the start", !w.TemplateChosen);
+            await w.FindTemplateAsync([dir]);
+            Check("the template is found by itself in a GBA folder", w.TemplateChosen);
             await w.LoadRomAsync(gba);
             Check("GBA ROM recognised", w.RomStatusText.Contains("MYGAME"));
             Check("title defaults from the file name", w.TitleValue == "My Game");
