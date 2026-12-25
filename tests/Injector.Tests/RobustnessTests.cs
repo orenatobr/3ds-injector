@@ -73,3 +73,52 @@ public class RobustnessTests
         Assert.Throws<InjectorException>(() => Images.Decode(png[..(png.Length / 2)]));
     }
 }
+
+public class BannerModelRobustnessTests
+{
+    [Fact]
+    public void Mutated_banner_models_only_ever_raise_injector_exceptions_when_loaded_and_rendered()
+    {
+        var rnd = new Random(2026);
+        var banner = Banner.FromImage(new SkiaSharp.SKBitmap(64, 32));   // a valid model: the plain plane of bannertool
+        var clean = banner.Cgfx;
+        var loaded = 0;
+        for (var i = 0; i < 400; i++)
+        {
+            var m = (byte[])clean.Clone();
+            for (var k = 0; k < 1 + i % 6; k++) m[rnd.Next(i % 2 == 0 ? Math.Min(m.Length, 0x1800) : m.Length)] = (byte)rnd.Next(256);
+            try
+            {
+                using var scene = BannerScene.Load(new Banner(m, banner.Sound));
+                using var frame = scene.Render(rnd.NextDouble() * 8, 64, 36);
+                loaded++;
+            }
+            catch (InjectorException) { }
+        }
+        Assert.True(loaded > 0);   // some mutations are harmless: the test really renders
+    }
+
+    [Fact]
+    public void Textures_of_impossible_sizes_or_past_the_data_are_refused_before_any_allocation()
+    {
+        var data = new byte[1024];
+        Assert.Throws<InjectorException>(() => Pica.Decode(data, 0, 65536, 65536, PicaFormat.Rgba8));
+        Assert.Throws<InjectorException>(() => Pica.Decode(data, 0, 12, 8, PicaFormat.Rgba8));
+        Assert.Throws<InjectorException>(() => Pica.Decode(data, 900, 16, 16, PicaFormat.Rgba8));
+        Assert.Throws<InjectorException>(() => Etc1.Decode(data, 0, 2048, 2048));
+        using var ok = Pica.Decode(data, 0, 16, 16, PicaFormat.L8);
+        Assert.Equal(16, ok.Width);
+    }
+}
+
+public class BannerBudgetTests
+{
+    [Fact]
+    public void A_model_that_lists_too_many_textures_is_refused()
+    {
+        var banner = Banner.FromImage(new SkiaSharp.SKBitmap(64, 32));
+        var d = (byte[])banner.Cgfx.Clone();
+        BitConverter.GetBytes(100000u).CopyTo(d, 0x1C + 8);   // texture count of the CGFX header
+        Assert.Throws<InjectorException>(() => new Cgfx(d).Textures());
+    }
+}

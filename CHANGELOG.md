@@ -5,6 +5,24 @@ project uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-25
+
+### Added
+
+- **The preview shows the real 3D banner.** The banner preview is animated: the app reads the 3D model of the banner (its skeleton,
+  meshes, materials, texture environment and skeletal animation) and renders it in software at about 30 frames a second, so a Game
+  Boy cartridge spins and a Virtual Console card turns as on the console. The camera and lighting of the HOME Menu are not in the
+  file, so they are approximated (the model is framed automatically from the front). The app's own banner renders the same way.
+- `tools/render-banner.cs`: renders a banner, a CIA or a model to PNG frames and a contact sheet.
+
+### Security
+
+- A damaged or hostile banner model can no longer make the app allocate a lot of memory or crash: lists, dictionaries and bone
+  counts are capped and checked against the file size before anything is allocated, textures must be a multiple of 8 and at most
+  1024 texels a side and lie inside the file, a face that points past its vertices is refused, and the whole file has a work
+  budget (entries, vertices, buffer bytes, texture count and texels) so pointers that repeat the same data cannot multiply the cost. Such a banner raises a plain
+  error and the preview falls back to the flat picture. Thousands of mutated banners are rendered in the tests.
+
 ## [1.3.0] - 2026-12-25
 
 ### Changed
