@@ -7,7 +7,7 @@ project. This folder holds what the GPL asks for: the source of the build that s
 ## What ships
 
 `src/Injector.Core/Assets/ctr64-template.cia` is a ctr64 CIA with one change of purpose: its RomFS holds only `settings.txt`, and
-its icon and banner are neutral placeholders. The app fills in the RomFS (the game and its settings), the icon, the banner, the
+it has a placeholder icon and no banner. The app fills in the RomFS (the game and its settings), the icon, the banner, the
 title ID and the names for each game. The code (`.code` in the ExeFS) is ctr64 as built, unchanged.
 
 - Upstream: ctr64 **v0.9.6**, with the Mupen64Plus-Next patch that upstream keeps in `ctr64/patches` (see `BASE_COMMIT` there).

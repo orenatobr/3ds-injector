@@ -5,6 +5,20 @@ project uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-25
+
+### Changed
+
+- Banner, sound and icon are always the Virtual Console ones. The flat "built in" style, which no real title has, is gone
+  (code, banner model and jingle included), and with it the style choice in the window. The GBA Virtual Console template is
+  now required in both modes: it provides the 3D banner, the sound and the icon frame, for N64 as well as GBA. A template whose
+  banner is not the standard model is refused with a message.
+- The frame of the banner model is green by default for N64 and left as the template has it for GBA.
+
+### Removed
+
+- The simple banner model of bannertool and the synthesised jingle, and their notice.
+
 ## [1.0.1] - 2026-12-25
 
 ### Changed

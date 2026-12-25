@@ -30,7 +30,7 @@ public sealed partial class MainWindow : Window
     private N64RomInfo? _n64;
     private uint _suggestedId;
     private byte[]? _picture;
-    private bool _templateOk, _templateVc, _titleEdited, _outEdited, _styleChosen, _busy, _loading;
+    private bool _templateOk, _titleEdited, _outEdited, _busy, _loading;
     private string _autoTitle = "", _autoOut = "";
     private CancellationTokenSource? _preview;
 
@@ -64,8 +64,6 @@ public sealed partial class MainWindow : Window
         SaveCombo.SelectionChanged += (_, _) => AfterEdit();
         GreenFrame.IsCheckedChanged += (_, _) => AfterEdit();
         BigMem.IsCheckedChanged += (_, _) => AfterEdit();
-        StyleSimple.IsCheckedChanged += (_, _) => { if (!_loading && StyleSimple.IsChecked == true) _styleChosen = true; AfterEdit(); };
-        StyleVc.IsCheckedChanged += (_, _) => { if (!_loading && StyleVc.IsChecked == true) _styleChosen = true; AfterEdit(); };
 
         _loading = true;
         if (_settings.Mode == "n64") ModeN64.IsChecked = true;
@@ -110,20 +108,16 @@ public sealed partial class MainWindow : Window
         _loading = true;
         var gba = Mode == GameSystem.Gba;
         _settings.Mode = gba ? "gba" : "n64";
-        _romPath = null; _gba = null; _n64 = null; _titleEdited = _outEdited = _styleChosen = false;
+        _romPath = null; _gba = null; _n64 = null; _titleEdited = _outEdited = false;
         RomPath.Text = ""; TitleBox.Text = ""; YearBox.Text = ""; OutPath.Text = ""; _autoTitle = _autoOut = ""; _picture = null; _lastResult = null;
         ResultText.Text = ""; NotesList.ItemsSource = null; LogBox.Text = ""; ShowButton.IsVisible = false;
         SetStatus(RomDot, RomStatus, "", gba ? "No ROM chosen" : "No ROM chosen");
         SetPicture(null, null);
         SavePanel.IsVisible = gba;
         N64Panel.IsVisible = !gba;
-        ArtStep.Text = gba ? "3" : "2";
-        OutStep.Text = gba ? "4" : "3";
-        TemplateStep.Text = gba ? "2" : "+";
-        TemplateTitle.Text = gba ? "GBA Virtual Console template" : "GBA Virtual Console template (only for the Virtual Console style)";
+        GreenFrame.IsChecked = !gba;   // N64 titles get the green frame, GBA ones keep the template's colour
         RomBrowseText.Text = "Browse";
         SaveHint.Text = "";
-        if (_templateOk && _templateVc) StyleVc.IsChecked = true; else StyleSimple.IsChecked = true;
         _loading = false;
         ApplyId();
         AfterEdit();
@@ -238,15 +232,14 @@ public sealed partial class MainWindow : Window
         TemplatePath.Text = path;
         try
         {
-            var (desc, vc) = Injection.InspectGbaTemplate(path);
-            _templateOk = true; _templateVc = vc;
-            SetStatus(TemplateDot, TemplateStatus, "good", desc + (vc ? ", the Virtual Console style works with it" : ", only the simple style works with it"));
+            var desc = Injection.InspectTemplate(path);
+            _templateOk = true;
+            SetStatus(TemplateDot, TemplateStatus, "good", desc);
             _settings.GbaTemplate = path;
-            if (vc && !_styleChosen) { _loading = true; StyleVc.IsChecked = true; _loading = false; }
         }
         catch (InjectorException e)
         {
-            _templateOk = false; _templateVc = false;
+            _templateOk = false;
             SetStatus(TemplateDot, TemplateStatus, "bad", e.Message);
         }
         AfterEdit();
@@ -299,14 +292,6 @@ public sealed partial class MainWindow : Window
     {
         if (_loading) return;
         var gba = Mode == GameSystem.Gba;
-        // style availability
-        StyleVc.IsEnabled = gba ? _templateOk && _templateVc : _templatePath is null || _templateOk && _templateVc;
-        if (gba && !StyleVc.IsEnabled && StyleVc.IsChecked == true) { _loading = true; StyleSimple.IsChecked = true; _loading = false; }
-        var vc = StyleVc.IsChecked == true;
-        GreenFrame.IsVisible = vc;
-        YearBox.IsEnabled = vc;
-        TemplateCard.IsVisible = gba || vc;
-
         if (suggestOutput && !_outEdited && _romPath is not null && !string.IsNullOrWhiteSpace(TitleBox.Text))
         {
             _loading = true;
@@ -318,7 +303,7 @@ public sealed partial class MainWindow : Window
         var problems = new List<string>();
         if (_romPath is null) problems.Add("choose a ROM");
         else if ((gba ? _gba : (object?)_n64) is null) problems.Add("choose a usable ROM");
-        if (gba && !_templateOk) problems.Add("choose a template CIA");
+        if (!_templateOk) problems.Add("choose the GBA Virtual Console template");
         if (string.IsNullOrWhiteSpace(TitleBox.Text)) problems.Add("type a name");
         var idBad = IdAuto.IsChecked != true && ParsedId() is null;
         if (idBad) problems.Add("fix the title ID");
@@ -340,12 +325,17 @@ public sealed partial class MainWindow : Window
         _preview = new CancellationTokenSource();
         var ct = _preview.Token;
         var inputs = CurrentArt();
+        if (inputs is null)
+        {
+            IconPreview.Source = null; BannerPreview.Source = null; IconCaption.Text = "Choose the template to see the preview";
+            return;
+        }
         _ = Task.Run(async () =>
         {
             try
             {
                 await Task.Delay(250, ct);
-                var art = MakeArtOrFallback(inputs);
+                var art = Injection.MakeArt(inputs);
                 var icon = new Bitmap(new MemoryStream(Injector.Core.Art.Images.Png(art.Icon)));
                 var banner = new Bitmap(new MemoryStream(Injector.Core.Art.Images.Png(art.BannerPreview)));
                 var caption = inputs.Title;
@@ -361,17 +351,11 @@ public sealed partial class MainWindow : Window
         });
     }
 
-    private Injection.ArtInputs CurrentArt() => new()
+    private Injection.ArtInputs? CurrentArt() => !_templateOk || _templatePath is null ? null : new()
     {
-        System = Mode, Title = string.IsNullOrWhiteSpace(TitleBox.Text) ? "Game name" : TitleBox.Text!.Trim(),
-        Style = StyleVc.IsChecked == true ? ArtStyle.VirtualConsole : ArtStyle.Simple,
-        Picture = _picture, Year = string.IsNullOrWhiteSpace(YearBox.Text) ? null : YearBox.Text!.Trim(),
-        GreenFrame = GreenFrame.IsChecked == true, TemplatePath = _templateOk || Mode == GameSystem.N64 ? _templatePath : null,
+        System = Mode, Title = string.IsNullOrWhiteSpace(TitleBox.Text) ? "Game name" : TitleBox.Text!.Trim(), TemplatePath = _templatePath,
+        Picture = _picture, Year = string.IsNullOrWhiteSpace(YearBox.Text) ? null : YearBox.Text!.Trim(), GreenFrame = GreenFrame.IsChecked == true,
     };
-
-    /// <summary>A GBA job needs a template for its base icon; before one is chosen, the preview shows the simple style on the built-in base.</summary>
-    private static Injection.ArtSet MakeArtOrFallback(Injection.ArtInputs a) =>
-        Injection.MakeArt(a.System == GameSystem.Gba && a.TemplatePath is null ? new Injection.ArtInputs { System = GameSystem.N64, Title = a.Title, Style = ArtStyle.Simple, Picture = a.Picture, Publisher = "Game Boy Advance" } : a);
 
     // ---- build ---------------------------------------------------------------------------------------------------
 
@@ -384,7 +368,6 @@ public sealed partial class MainWindow : Window
         var id = IdAuto.IsChecked == true ? (uint?)null : ParsedId();
         var title = TitleBox.Text!.Trim();
         var year = string.IsNullOrWhiteSpace(YearBox.Text) ? null : YearBox.Text!.Trim();
-        var style = StyleVc.IsChecked == true ? ArtStyle.VirtualConsole : ArtStyle.Simple;
         try
         {
             // Everything is read from the controls here, on the UI thread; the worker only gets plain values.
@@ -394,7 +377,7 @@ public sealed partial class MainWindow : Window
                 var req = new GbaRequest
                 {
                     RomPath = _romPath!, TemplatePath = _templatePath!, OutputPath = OutPath.Text!.Trim(), Title = title, UniqueId = id,
-                    Save = ChosenSave, Style = style, Picture = _picture, Year = year, GreenFrame = GreenFrame.IsChecked == true,
+                    Save = ChosenSave, Picture = _picture, Year = year, GreenFrame = GreenFrame.IsChecked == true,
                 };
                 job = () => Injection.RunGba(req, log);
             }
@@ -404,7 +387,7 @@ public sealed partial class MainWindow : Window
                 {
                     RomPath = _romPath!, OutputPath = OutPath.Text!.Trim(), Title = title, UniqueId = id, BigMemory = BigMem.IsChecked == true,
                     Settings = SettingsBox.Text is { Length: > 0 } s && s != N64Settings.Build() ? s.Replace("\r\n", "\n") : null,
-                    Style = style, VcTemplatePath = _templatePath, Picture = _picture, Year = year, GreenFrame = GreenFrame.IsChecked == true,
+                    TemplatePath = _templatePath!, Picture = _picture, Year = year, GreenFrame = GreenFrame.IsChecked == true,
                 };
                 job = () => Injection.RunN64(req, log);
             }

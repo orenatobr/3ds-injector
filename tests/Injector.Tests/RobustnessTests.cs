@@ -54,7 +54,7 @@ public class RobustnessTests
             Attempt(() => ExeFs.Parse(junk));
             Attempt(() => new Cgfx(junk).Textures());
         }
-        var banner = Banner.Simple(new SkiaSharp.SKBitmap(8, 8)).Build();
+        var banner = Synthetic.VcBanner().Build();
         for (var i = 0; i < 300; i++)
         {
             var m = (byte[])banner.Clone();

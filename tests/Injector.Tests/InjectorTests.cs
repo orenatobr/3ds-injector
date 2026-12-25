@@ -139,7 +139,7 @@ public class N64InjectorTests
         var n = Ncch.Parse(t.Content);
         Verify.Ncch(t.Content);
         Assert.Equal(["settings.txt"], RomFsBuilder.Read(n.RomFs).Select(f => f.Path).ToArray());
-        Assert.Equal([".code", "banner", "icon", "logo"], n.ExeFs.Files.Select(f => f.Name).ToArray());
+        Assert.Equal([".code", "icon", "logo"], n.ExeFs.Files.Select(f => f.Name).ToArray());   // no banner: the app always brings the Virtual Console one
     }
 
     [Fact]

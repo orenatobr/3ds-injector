@@ -48,7 +48,7 @@ public class VcStyleRefTests
         var code = Ncch.Parse(Cia.Parse(raw).Content).ExeFs.Get(".code");
         var rom = code[..(int)Bin.U32(code, code.Length - 864 + 4)];
         var tpl = d.File("t.cia", raw);
-        Assert.True(Injection.InspectGbaTemplate(tpl).SupportsVcArt);
+        Assert.Contains("AGB-P-KNBI", Injection.InspectTemplate(tpl));
         var r = Injection.RunGba(new GbaRequest { RomPath = d.File("c.gba", rom), TemplatePath = tpl, OutputPath = d.File("o.cia"), Title = "Castlevania: Aria of Sorrow", Year = "2003", GreenFrame = true });
         Assert.Empty(r.Notes);
         var cia = Cia.Parse(File.ReadAllBytes(r.Path));
@@ -60,7 +60,7 @@ public class VcStyleRefTests
         var t = new Cgfx(banner.Cgfx).Textures();
         Assert.Equal(PicaFormat.Etc1, t["COMMON3"].Format);
         // the n64 flavour with the same template as the banner source
-        var n64 = Injection.RunN64(new N64Request { RomPath = d.File("g.z64", Fixtures.N64Rom(0x9000)), OutputPath = d.File("n.cia"), Title = "Game", Style = ArtStyle.VirtualConsole, VcTemplatePath = tpl });
+        var n64 = Injection.RunN64(new N64Request { RomPath = d.File("g.z64", Fixtures.N64Rom(0x9000)), TemplatePath = tpl, OutputPath = d.File("n.cia"), Title = "Game" });
         Assert.Empty(n64.Notes);
     }
 }
