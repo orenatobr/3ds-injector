@@ -25,7 +25,7 @@ Windows, in PowerShell:
 
     irm https://raw.githubusercontent.com/orenatobr/3ds-injector/main/install.ps1 | iex
 
-Both check the SHA-256 of what they download. The macOS app is ad-hoc signed, not notarized, so a zip downloaded in a browser is
+Both check the SHA-256 of what they download (a check against a damaged download, not against a hostile release: the checksum sits next to the file). The release files also carry a GitHub build attestation, so you can prove that they were built by this repository's workflow: `gh attestation verify <file> --repo orenatobr/3ds-injector`. The installers accept only https addresses. The macOS app is ad-hoc signed, not notarized, so a zip downloaded in a browser is
 blocked by Gatekeeper; the command above avoids that. You can also take the files from the
 [latest release](https://github.com/orenatobr/3ds-injector/releases/latest).
 
@@ -59,7 +59,7 @@ What was checked, and how:
   header, NCCH, TMD, ticket, meta). Other ROMs, sizes and save types are covered by unit tests with made-up files. **No GBA CIA
   from this app has been run on a console or in an emulator yet**: the 3DS GBA mode is not emulated by Azahar.
 - **N64**: re-injecting the ROM of a CIA that ran on a New 3DS reproduces it byte for byte. A CIA made from a different ROM was
-  installed in the Azahar emulator and rendered the game. The 66 unit tests, the self test of the engine and the headless self
+  installed in the Azahar emulator and rendered the game. The 69 unit tests, the self test of the engine and the headless self
   test of the window run on every build, on Linux, macOS and Windows.
 - **Windows**: the exe is built and self tested on a Windows runner in CI; it has not been opened on a desktop by hand.
 
@@ -81,7 +81,7 @@ forwarders of New Super Ultimate Injector; nor the other systems it supports (NE
 You need the .NET 10 SDK.
 
     dotnet build                      # warnings are errors
-    dotnet test                       # 66 tests; the ones that need real CIAs skip themselves
+    dotnet test                       # 69 tests; the ones that need real CIAs skip themselves
     INJECTOR_SELFTEST=1 dotnet run --project src/Injector.App                      # engine, ends with ALL OK
     INJECTOR_UITEST=1 dotnet run --project src/Injector.App                        # window, headless, ends with ALL PASS
     bash packaging/macos.sh           # dist/ThreeDSInjector-macos-arm64.zip (on a Mac)

@@ -33,7 +33,9 @@ public sealed class Cgfx(byte[] data)
 
     /// <summary>Texture table by name.</summary>
     /// <exception cref="InjectorException">The data is not a CGFX this reader understands.</exception>
-    public Dictionary<string, CgfxTexture> Textures()
+    public Dictionary<string, CgfxTexture> Textures() => Bin.Guard(TexturesCore, "The banner model");
+
+    private Dictionary<string, CgfxTexture> TexturesCore()
     {
         var d = Data;
         if (d.Length < 0x30 || !d.AsSpan(0, 4).SequenceEqual("CGFX"u8) || !d.AsSpan(0x14, 4).SequenceEqual("DATA"u8))

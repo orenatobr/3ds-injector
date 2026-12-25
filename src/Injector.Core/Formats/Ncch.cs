@@ -51,7 +51,9 @@ public sealed class Ncch
 
     /// <summary>Parses a decrypted NCCH.</summary>
     /// <exception cref="InjectorException">The data is not an NCCH, or its content is encrypted.</exception>
-    public static Ncch Parse(byte[] d)
+    public static Ncch Parse(byte[] d) => Bin.Guard(() => ParseCore(d), "The template's content");
+
+    private static Ncch ParseCore(byte[] d)
     {
         if (d.Length < Mu + ExHeaderRegion || !d.AsSpan(0x100, 4).SequenceEqual("NCCH"u8))
             throw new InjectorException("The content of the template CIA is not an NCCH.");

@@ -13,18 +13,20 @@ public sealed class ExeFs
 
     /// <summary>Parses an ExeFS image.</summary>
     /// <exception cref="InjectorException">The image is shorter than its own header says.</exception>
-    public static ExeFs Parse(ReadOnlySpan<byte> d)
+    public static ExeFs Parse(byte[] d) => Bin.Guard(() => ParseCore(d), "The ExeFS");
+
+    private static ExeFs ParseCore(byte[] d)
     {
         var fs = new ExeFs();
         for (var i = 0; i < 10; i++)
         {
             var e = i * 16;
-            var name = Encoding.ASCII.GetString(d.Slice(e, 8)).TrimEnd('\0');
+            var name = Encoding.ASCII.GetString(d, e, 8).TrimEnd('\0');
             var off = (int)Bin.U32(d, e + 8);
             var size = (int)Bin.U32(d, e + 12);
             if (size == 0 || name.Length == 0) continue;
             if (Block + (long)off + size > d.Length) throw new InjectorException("The ExeFS is truncated.");
-            fs.Files.Add((name, d.Slice(Block + off, size).ToArray()));
+            fs.Files.Add((name, d[(Block + off)..(Block + off + size)]));
         }
         return fs;
     }

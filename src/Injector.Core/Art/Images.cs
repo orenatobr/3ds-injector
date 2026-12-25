@@ -6,6 +6,7 @@ namespace Injector.Core.Art;
 /// <summary>Picture loading and the few drawing operations the art needs.</summary>
 public static class Images
 {
+    private const long MaxPixels = 25_000_000;
     private static readonly SKSamplingOptions Smooth = new(SKCubicResampler.Mitchell);
 
     /// <summary>Decodes PNG, JPEG, BMP, GIF or WebP data.</summary>
@@ -14,6 +15,8 @@ public static class Images
     {
         using var codec = SKCodec.Create(new SKMemoryStream(data))
             ?? throw new InjectorException("That file is not a picture the app can read (use PNG or JPEG).");
+        if ((long)codec.Info.Width * codec.Info.Height > MaxPixels)
+            throw new InjectorException("That picture is too large (more than 25 million pixels). Use a smaller one.");
         using var src = SKBitmap.Decode(codec) ?? throw new InjectorException("That picture could not be decoded.");
         return src.Copy(SKColorType.Rgba8888);
     }

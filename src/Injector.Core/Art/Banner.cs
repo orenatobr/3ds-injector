@@ -20,7 +20,9 @@ public sealed class Banner(byte[] cgfx, byte[] sound)
 
     /// <summary>Reads a banner file (<c>banner.bnr</c> of an ExeFS).</summary>
     /// <exception cref="InjectorException">The data is not a banner.</exception>
-    public static Banner Parse(byte[] bnr)
+    public static Banner Parse(byte[] bnr) => Bin.Guard(() => ParseCore(bnr), "The template's banner");
+
+    private static Banner ParseCore(byte[] bnr)
     {
         if (bnr.Length < HeaderSize || !bnr.AsSpan(0, 4).SequenceEqual("CBMD"u8)) throw new InjectorException("The template's banner is not a CBMD file.");
         var common = (int)Bin.U32(bnr, 8);

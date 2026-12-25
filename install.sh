@@ -10,6 +10,10 @@
 # INJECTOR_APP_DIR (macOS, default /Applications), INJECTOR_INSTALL_DIR (Windows), INJECTOR_NO_SHORTCUT=1 (Windows).
 set -euo pipefail
 base="${INJECTOR_RELEASE_URL:-https://github.com/orenatobr/3ds-injector/releases/latest/download}"
+case "$base" in
+  https://*|http://127.0.0.1[:/]*|http://localhost[:/]*) ;;
+  *) echo "INJECTOR_RELEASE_URL must be https (plain http is only accepted for 127.0.0.1 and localhost)." >&2; exit 1 ;;
+esac
 os="${INJECTOR_OS:-$(uname -s)}"
 arch="${INJECTOR_ARCH:-$(uname -m)}"
 tmp=$(mktemp -d)

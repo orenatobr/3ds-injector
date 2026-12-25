@@ -178,7 +178,9 @@ public static class RomFsBuilder
 
     /// <summary>Lists the files of a RomFS image with their contents.</summary>
     /// <exception cref="InjectorException">The image is not a RomFS.</exception>
-    public static List<(string Path, byte[] Data)> Read(byte[] romfs)
+    public static List<(string Path, byte[] Data)> Read(byte[] romfs) => Bin.Guard(() => ReadCore(romfs), "The RomFS");
+
+    private static List<(string Path, byte[] Data)> ReadCore(byte[] romfs)
     {
         if (romfs.Length < 0x60 || !romfs.AsSpan(0, 4).SequenceEqual("IVFC"u8)) throw new InjectorException("The RomFS is not an IVFC image.");
         var l3At = Bin.Align(0x60 + (int)Bin.U32(romfs, 8), Block);

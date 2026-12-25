@@ -14,6 +14,7 @@ public enum GameSystem
 /// <summary>Finds a title screen for a ROM in the public libretro-thumbnails collection (only when the user asks).</summary>
 public static partial class Covers
 {
+    private const long MaxBytes = 8 << 20;
     private const string Base = "https://raw.githubusercontent.com/libretro-thumbnails/";
 
     /// <summary>The candidate image URLs for a ROM, best first: title screen, in-game snap, then box art.</summary>
@@ -37,9 +38,9 @@ public static partial class Covers
             try
             {
                 using var r = await http.GetAsync(url, ct);
-                if (!r.IsSuccessStatusCode) continue;
+                if (!r.IsSuccessStatusCode || r.Content.Headers.ContentLength > MaxBytes) continue;
                 var data = await r.Content.ReadAsByteArrayAsync(ct);
-                if (data.Length > 8 && data[0] == 0x89 && data[1] == 'P') return data;
+                if (data.Length is > 8 and <= (int)MaxBytes && data[0] == 0x89 && data[1] == 'P') return data;
             }
             catch (HttpRequestException) { }
         }

@@ -9,6 +9,19 @@ public sealed class InjectorException(string message) : Exception(message);
 /// <summary>Little-endian reads and writes plus alignment and hashing helpers shared by the 3DS formats.</summary>
 public static class Bin
 {
+    /// <summary>
+    /// Runs a parser and turns the exceptions that damaged data provokes (a length that points outside the buffer, a number that
+    /// overflows) into an <see cref="InjectorException"/> that says what was damaged.
+    /// </summary>
+    public static T Guard<T>(Func<T> parse, string what)
+    {
+        try { return parse(); }
+        catch (Exception e) when (e is ArgumentException or IndexOutOfRangeException or OverflowException or InvalidOperationException)
+        {
+            throw new InjectorException($"{what} is damaged or not the kind of file it should be.");
+        }
+    }
+
     /// <summary>Reads a little-endian <see cref="uint"/>.</summary>
     public static uint U32(ReadOnlySpan<byte> s, int o) => BinaryPrimitives.ReadUInt32LittleEndian(s[o..]);
 

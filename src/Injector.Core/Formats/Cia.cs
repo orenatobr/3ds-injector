@@ -45,7 +45,9 @@ public sealed class Cia
 
     /// <summary>Parses a CIA with one content.</summary>
     /// <exception cref="InjectorException">The file is not a CIA, is truncated or has several contents.</exception>
-    public static Cia Parse(byte[] d)
+    public static Cia Parse(byte[] d) => Bin.Guard(() => ParseCore(d), "The template CIA");
+
+    private static Cia ParseCore(byte[] d)
     {
         if (d.Length < HeaderSize || Bin.U32(d, 0) != HeaderSize) throw new InjectorException("The template is not a CIA.");
         long certSize = Bin.U32(d, 8), tikSize = Bin.U32(d, 12), tmdSize = Bin.U32(d, 16), metaSize = Bin.U32(d, 20);

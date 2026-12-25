@@ -26,6 +26,6 @@ First release.
 - Stable title IDs: the same ROM always gets the same ID, so installing a new CIA replaces the old title. The 31 N64 games the
   author had already installed keep their IDs, names and years.
 - `install.sh` and `install.ps1`, which check the SHA-256 of the download.
-- Self tests inside the shipped binaries (`INJECTOR_SELFTEST=1`, `INJECTOR_UITEST=1`) and 66 unit tests; CI runs them on Linux,
+- Self tests inside the shipped binaries (`INJECTOR_SELFTEST=1`, `INJECTOR_UITEST=1`) and 69 unit tests; CI runs them on Linux,
   macOS and Windows.
 - `ctr64/`: the patch, the rebuild script and the notes that go with the GPL source obligation.

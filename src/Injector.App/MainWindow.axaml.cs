@@ -22,7 +22,7 @@ public sealed partial class MainWindow : Window
     /// <summary>The app version, from the assembly.</summary>
     public static string Version { get; } = Assembly.GetExecutingAssembly().GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0] ?? "dev";
 
-    private static readonly HttpClient Http = new() { DefaultRequestHeaders = { { "User-Agent", "3ds-injector" } }, Timeout = TimeSpan.FromSeconds(20) };
+    private static readonly HttpClient Http = new() { DefaultRequestHeaders = { { "User-Agent", "3ds-injector" } }, Timeout = TimeSpan.FromSeconds(20), MaxResponseContentBufferSize = 8 << 20 };
 
     private readonly AppSettings _settings = AppSettings.Load();
     private string? _romPath, _templatePath, _lastResult;

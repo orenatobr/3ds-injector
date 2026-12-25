@@ -10,6 +10,8 @@ $ProgressPreference = 'SilentlyContinue'   # the progress bar of Invoke-WebReque
 $repo = 'orenatobr/3ds-injector'
 $base = if ($env:INJECTOR_RELEASE_URL) { $env:INJECTOR_RELEASE_URL } else { "https://github.com/$repo/releases/latest/download" }
 
+if ($base -notmatch '^(https://|http://(127\.0\.0\.1|localhost)([:/]|$))') { throw 'INJECTOR_RELEASE_URL must be https (plain http is only accepted for 127.0.0.1 and localhost).' }
+
 # $IsWindows exists only in PowerShell 6 and later; Windows PowerShell 5.1 is always Windows
 $onWindows = ($PSVersionTable.PSVersion.Major -lt 6) -or ($IsWindows -eq $true)
 if (-not $onWindows) {
