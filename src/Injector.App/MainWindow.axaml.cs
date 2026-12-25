@@ -327,7 +327,26 @@ public sealed partial class MainWindow : Window
         var inputs = CurrentArt();
         if (inputs is null)
         {
-            IconPreview.Source = null; BannerPreview.Source = null; IconCaption.Text = "Choose the template to see the preview";
+            // no template yet: show the picture itself, so a download or a choice is visibly there
+            IconPreview.Source = null; BannerPreview.Source = null;
+            IconCaption.Text = "Choose the template to see the real banner and icon";
+            if (_picture is { } data)
+            {
+                var shot = data;
+                _ = Task.Run(() =>
+                {
+                    try
+                    {
+                        using var bmp = Injector.Core.Art.Images.Decode(shot);
+                        using var icon = Injector.Core.Art.Images.Cover(bmp, 48, 36);
+                        var i = new Bitmap(new MemoryStream(Injector.Core.Art.Images.Png(icon)));
+                        var b = new Bitmap(new MemoryStream(shot));
+                        if (ct.IsCancellationRequested) return;
+                        Dispatcher.UIThread.Post(() => { IconPreview.Source = i; BannerPreview.Source = b; });
+                    }
+                    catch (InjectorException) { }
+                });
+            }
             return;
         }
         _ = Task.Run(async () =>
@@ -436,5 +455,6 @@ public sealed partial class MainWindow : Window
     internal string Hint => BuildHint.Text ?? "";
     internal string RomStatusText => RomStatus.Text ?? "";
     internal bool UsePicture(byte[] data) { SetPicture(data, "test"); return _picture is not null; }
+    internal void ClearPicture() => SetPicture(null, null);
     internal bool IconShown => IconPreview.Source is not null && BannerPreview.Source is not null;
 }
