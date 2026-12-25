@@ -5,6 +5,41 @@ project uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-25
+
+### Changed
+
+- **Nintendo 64 needs only the ROM again.** The template became optional for N64. With one (a GBA Virtual Console CIA, found
+  by itself or chosen) the banner is still the exact Virtual Console one; without it the app draws its own similar look: the
+  game's screen in a rounded frame (green for N64, purple for GBA) and a name plate with the console tag, the title and the year,
+  on the plain banner model of bannertool, with the app's own jingle, and the Virtual Console icon bevel. Nothing of it is
+  copied from Nintendo's art.
+- GBA still requires the template, which also gives the console side of the title.
+
+### Added
+
+- bannertool's plain banner model (MIT) and the app's jingle are embedded again, with their notice.
+
+### Fixed
+
+- The files of 1.2.0 showed "Version 1.1.2" in the window: the `VERSION` file was not bumped in that release. The changelog and
+  README of 1.2.0 (below) were also missing from `main` until this version.
+
+## [1.2.0] - 2026-12-25
+
+### Added
+
+- The app finds the GBA Virtual Console template by itself: on start, if none is saved, it looks for a usable CIA with "gba" in
+  its path and the AGB- product code of a GBA title in Downloads, Documents and Desktop (a dozen candidates at most, smallest
+  first) and picks the first one that passes the template check. The row says where it was found.
+- Private builds can carry the template inside: `TEMPLATE=/path/to/gba-vc.cia bash packaging/macos.sh` (or `windows.sh`) embeds
+  your own GBA Virtual Console CIA, and that build hides the template step. Public releases never contain it, because it has
+  Nintendo's banner model, sound and code.
+
+### Changed
+
+- Until a template is found or chosen, its row says in amber that it is required and where to find one.
+
 ## [1.1.2] - 2026-12-25
 
 ### Changed

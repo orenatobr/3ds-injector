@@ -100,6 +100,27 @@ public class InjectionTests
     }
 
     [Fact]
+    public void N64_job_without_a_template_draws_the_apps_own_look_with_its_own_sound()
+    {
+        using var d = new TempDir();
+        var r = Injection.RunN64(new N64Request { RomPath = d.File("G (USA).z64", Fixtures.N64Rom(0x10000)), OutputPath = d.File("n.cia"), Title = "My Game", Year = "1999", Picture = Png() });
+        var n = Ncch.Parse(Cia.Parse(File.ReadAllBytes(r.Path)).Content);
+        var b = Banner.Parse(n.ExeFs.Get("banner"));
+        Assert.Equal("CWAV", System.Text.Encoding.ASCII.GetString(b.Sound, 0, 4));
+        Assert.NotEqual(Synthetic.VcBanner().Sound, b.Sound);                       // the app's jingle, not a template's
+        Assert.False(VcStyle.Supports(b));                                          // a flat picture on the plain model
+        Assert.Equal("My Game", Smdh.ShortName(n.ExeFs.Get("icon")));
+        Verify.Ncch(Cia.Parse(File.ReadAllBytes(r.Path)).Content);
+    }
+
+    [Fact]
+    public void A_gba_title_cannot_be_drawn_without_a_template()
+    {
+        Assert.Contains("needs a GBA Virtual Console template",
+            Assert.Throws<InjectorException>(() => Injection.MakeArt(new Injection.ArtInputs { System = GameSystem.Gba, Title = "T" })).Message);
+    }
+
+    [Fact]
     public void Template_inspection_accepts_vc_templates_only()
     {
         using var d = new TempDir();

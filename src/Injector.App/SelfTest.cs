@@ -39,7 +39,7 @@ internal static class SelfTest
             });
             Check("N64 CIA", () =>
             {
-                var r = Injection.RunN64(new N64Request { RomPath = n64Rom, TemplatePath = tpl, OutputPath = Path.Combine(dir, "n.cia"), Title = "Self Test" });
+                var r = Injection.RunN64(new N64Request { RomPath = n64Rom, OutputPath = Path.Combine(dir, "n.cia"), Title = "Self Test" });
                 var n = Ncch.Parse(Cia.Parse(File.ReadAllBytes(r.Path)).Content);
                 var rom = RomFsBuilder.Read(n.RomFs).Single(f => f.Path == "game/Game (USA).z64").Data;
                 return rom.Length == 0x20000 && Bin.U32Be(rom, 0) == 0x80371240;

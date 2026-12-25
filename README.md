@@ -13,9 +13,10 @@ Menu like any other title. There is a macOS app (Apple silicon) and a Windows ex
   on the 3DS). The emulator is inside the app. The title behaves like a Virtual Console one: HOME button prompt, the notice on
   the bottom screen, and the same banner, sound and icon.
 
-Both need a **GBA Virtual Console CIA of yours as the template**. Every title, GBA or N64, gets the 3D banner, the sound and the
-icon frame of that file, with the game's picture and name on it, because those belong to Nintendo and are not shipped here. For
-GBA the template also provides the console side of the title.
+**GBA needs a GBA Virtual Console CIA of yours as the template**: it provides the console side of the title and its exact 3D
+banner, sound and icon frame, which belong to Nintendo and are not shipped here. **N64 needs only the ROM.** With a template at
+hand (any GBA Virtual Console CIA) the N64 title gets the exact Virtual Console banner, sound and icon frame too; without one the
+app draws a similar banner and icon of its own (a framed screen and a name plate on a flat model, with its own jingle).
 
 The window layout, the install scripts and the packaging follow [TeconmoonWiiVCInjector](https://github.com/orenatobr/TeconmoonWiiVCInjector).
 
@@ -38,8 +39,10 @@ blocked by Gatekeeper; the command above avoids that. You can also take the file
 1. Pick **Game Boy Advance** or **Nintendo 64** at the top.
 2. Choose the ROM. The app fills in the name (edit it) and a title ID. The ID is derived from the ROM, so the same game always
    gets the same one and a new CIA replaces the old title instead of adding a copy.
-3. Choose the template CIA. Any GBA Virtual Console CIA with decrypted content works, for example one you made before with
-   another injector. The app never changes it, and it remembers the choice.
+3. The template CIA (required for GBA, optional for N64): the app looks for one by itself in Downloads, Documents and Desktop (a
+   path with "gba" in it and the AGB- product code of a GBA title) and remembers it. If it finds none, choose one: any GBA Virtual
+   Console CIA with decrypted content works, for example one you made before with another injector or one from `/cias/gba` on your
+   3DS. The app never changes it.
 4. Optionally a picture for the banner and the icon, and where to save. The preview shows the result.
 5. **Create CIA**. Copy the file to the console and install it with FBI.
 
@@ -54,6 +57,15 @@ blocked by Gatekeeper; the command above avoids that. You can also take the file
 
 N64 ROMs can be `.z64`, `.v64` or `.n64`. The 31 games the author had already installed keep their old title IDs, names and
 years, so reinstalling one replaces it.
+
+## A build with the template inside
+
+The template cannot be in the public files: it carries Nintendo's banner model, sound and code. For your own use you can build
+the app with your file embedded, and that build never asks for a template:
+
+    TEMPLATE="/path/to/your-gba-vc.cia" bash packaging/macos.sh      # or packaging/windows.sh
+
+Keep that build to yourself.
 
 ## Status
 
@@ -104,6 +116,7 @@ template you choose is read only and never uploaded. The only network request is
 - gl91306, for ctr64, and the authors of Mupen64Plus-Next and GLideN64 beneath it.
 - 3DSGuy, for makerom and the documentation of the CIA formats, and the 3dbrew wiki.
 - TeconMoon and piratesephiroth, for the injector this window is modelled on.
+- Steveice10 and carstene1ns, for bannertool, whose plain banner model the app's own look uses (see [NOTICE.md](NOTICE.md)).
 - Avalonia and SkiaSharp.
 
 ## License

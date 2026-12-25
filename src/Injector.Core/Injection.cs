@@ -36,8 +36,11 @@ public sealed class N64Request
 {
     /// <summary>Path of the ROM (.z64, .v64 or .n64).</summary>
     public required string RomPath { get; init; }
-    /// <summary>Path of the user's GBA Virtual Console template CIA: it provides the banner model, the sound and the icon frame.</summary>
-    public required string TemplatePath { get; init; }
+    /// <summary>
+    /// Path of the user's GBA Virtual Console template CIA, which gives the banner its exact Virtual Console model, sound and icon
+    /// frame; <c>null</c> makes the app draw its own, similar look.
+    /// </summary>
+    public string? TemplatePath { get; init; }
     /// <summary>Where the CIA is written.</summary>
     public required string OutputPath { get; init; }
     /// <summary>Game name for the HOME Menu.</summary>
@@ -121,8 +124,8 @@ public static class Injection
         public required GameSystem System { get; init; }
         /// <summary>Game name.</summary>
         public required string Title { get; init; }
-        /// <summary>The GBA Virtual Console template.</summary>
-        public required string TemplatePath { get; init; }
+        /// <summary>The GBA Virtual Console template; <c>null</c> (N64 only) draws the app's own look.</summary>
+        public string? TemplatePath { get; init; }
         /// <summary>Title screen or box art; <c>null</c> draws a placeholder.</summary>
         public byte[]? Picture { get; init; }
         /// <summary>Release year for the plate.</summary>
@@ -144,20 +147,32 @@ public static class Injection
         public void Dispose() { Icon.Dispose(); BannerPreview.Dispose(); }
     }
 
-    /// <summary>Draws the icon and the banner with the template's frame, 3D model and sound.</summary>
-    /// <exception cref="InjectorException">The picture or the template cannot be used.</exception>
+    /// <summary>
+    /// Draws the icon and the banner: with the template's frame, 3D model and sound when there is a template, otherwise with the app's
+    /// own similar look.
+    /// </summary>
+    /// <exception cref="InjectorException">The picture or the template cannot be used, or a GBA title has no template.</exception>
     public static ArtSet MakeArt(ArtInputs a)
     {
+        var gba = a.System == GameSystem.Gba;
+        if (gba && a.TemplatePath is null) throw new InjectorException("A GBA title needs a GBA Virtual Console template.");
+        var baseSmdh = gba ? null : Ncch.Parse(Cia.Parse(N64Injector.BuiltInTemplate()).Content).ExeFs.Get("icon");
+        var tag = gba ? "GBA" : "N64";
+        using var shot = Picture(a.Picture, tag);
+        var publisher = a.Publisher ?? (gba ? "Game Boy Advance" : $"Nintendo 64 (ctr64 {Ctr64Version})");
+        if (a.TemplatePath is null)
+        {
+            var icon = Styles.Icon(shot);
+            var flat = Styles.Banner(shot, a.Title, a.Year, tag, a.GreenFrame);
+            return new ArtSet(Smdh.Build(baseSmdh!, a.Title, a.Title, publisher, icon), Banner.FromImage(flat).Build(), icon, flat);
+        }
         var tpl = ReadTemplate(a.TemplatePath);
         var tplBanner = VcBanner(tpl);
-        var gba = a.System == GameSystem.Gba;
-        var baseSmdh = gba ? tpl.ExeFs.Get("icon") : Ncch.Parse(Cia.Parse(N64Injector.BuiltInTemplate()).Content).ExeFs.Get("icon");
-        using var shot = Picture(a.Picture, gba ? "GBA" : "N64");
-        var icon = VcStyle.Icon(tpl.ExeFs.Get("icon"), shot);
+        var vcIcon = VcStyle.Icon(tpl.ExeFs.Get("icon"), shot);
         var banner = VcStyle.Build(tplBanner, shot, a.Title, a.Year, a.GreenFrame);
         var preview = VcStyle.Preview(banner);
-        var smdh = Smdh.Build(baseSmdh, a.Title, a.Title, a.Publisher ?? (gba ? "Game Boy Advance" : $"Nintendo 64 (ctr64 {Ctr64Version})"), icon);
-        return new ArtSet(smdh, banner.Build(), icon, preview);
+        var smdh = Smdh.Build(baseSmdh ?? tpl.ExeFs.Get("icon"), a.Title, a.Title, publisher, vcIcon);
+        return new ArtSet(smdh, banner.Build(), vcIcon, preview);
     }
 
     /// <summary>Makes a GBA Virtual Console CIA.</summary>
@@ -229,10 +244,10 @@ public static class Injection
         }
     }
 
-    private static InjectionResult Write(string output, string rom, string template, byte[] cia, uint id, List<string> notes, IProgress<string>? log)
+    private static InjectionResult Write(string output, string rom, string? template, byte[] cia, uint id, List<string> notes, IProgress<string>? log)
     {
         var full = Path.GetFullPath(output);
-        foreach (var input in new[] { rom, template })
+        foreach (var input in new[] { rom, template }.OfType<string>())
             if (string.Equals(full, Path.GetFullPath(input), StringComparison.OrdinalIgnoreCase))
                 throw new InjectorException("The output file would overwrite an input file; choose another name.");
         log?.Report($"Writing {Path.GetFileName(full)}");
