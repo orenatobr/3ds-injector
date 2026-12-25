@@ -28,6 +28,13 @@ public sealed class Banner(byte[] cgfx, byte[] sound)
         return new Banner(Lz11.Decompress(bnr, common), bnr[cwav..]);
     }
 
+    /// <summary>Like <see cref="Parse"/>, but returns <c>null</c> for data that is not a banner.</summary>
+    public static Banner? TryParse(byte[] bnr)
+    {
+        try { return Parse(bnr); }
+        catch (InjectorException) { return null; }
+    }
+
     /// <summary>Serialises the banner: header, LZ11 model, sound on a 0x20 boundary.</summary>
     public byte[] Build()
     {

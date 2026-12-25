@@ -41,8 +41,9 @@ public static class GbaInjector
         var cia = Cia.Parse(templateCia);
         var ncch = Ncch.Parse(cia.Content);
         var code = ncch.ExeFs.Get(".code");
-        if (code.Length < FooterSize + (1 << 20))
-            throw new InjectorException("The template is not a GBA Virtual Console CIA (its code is too small).");
+        if (code.Length < FooterSize + (1 << 20) || Bin.U32(code, code.Length - FooterSize + 4) + (long)FooterSize != code.Length)
+            throw new InjectorException(
+                "The template is not a GBA Virtual Console CIA (its code is not a ROM followed by the 864 byte footer).");
 
         var romSize = GbaRomInfo.PaddedSize(rom.Length);
         var save = o.Save ?? info.Save;

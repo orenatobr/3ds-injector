@@ -12,7 +12,9 @@ public static class Images
     /// <exception cref="InjectorException">The data is not a picture.</exception>
     public static SKBitmap Decode(byte[] data)
     {
-        using var src = SKBitmap.Decode(data) ?? throw new InjectorException("That file is not a picture the app can read (use PNG or JPEG).");
+        using var codec = SKCodec.Create(new SKMemoryStream(data))
+            ?? throw new InjectorException("That file is not a picture the app can read (use PNG or JPEG).");
+        using var src = SKBitmap.Decode(codec) ?? throw new InjectorException("That picture could not be decoded.");
         return src.Copy(SKColorType.Rgba8888);
     }
 

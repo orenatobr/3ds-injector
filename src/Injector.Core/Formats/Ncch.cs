@@ -14,7 +14,7 @@ public sealed class Ncch
     private const int ExHeaderRegion = 0x800;
 
     /// <summary>The 0x200 byte header (signature and fields).</summary>
-    public byte[] Header { get; private set; } = new byte[Mu];
+    public byte[] Header { get; set; } = new byte[Mu];
 
     /// <summary>The 0x800 byte extended header followed by its access descriptor.</summary>
     public byte[] ExHeader { get; set; } = new byte[ExHeaderRegion];
