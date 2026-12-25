@@ -11,8 +11,11 @@ public sealed class GbaRequest
 {
     /// <summary>Path of the <c>.gba</c> ROM.</summary>
     public required string RomPath { get; init; }
-    /// <summary>Path of the user's GBA Virtual Console template CIA: the console side of the title, its banner, sound and icon frame.</summary>
-    public required string TemplatePath { get; init; }
+    /// <summary>
+    /// Path of the user's GBA Virtual Console template CIA, which gives the title its console side from a known good title and its
+    /// exact Virtual Console banner, sound and icon frame; <c>null</c> uses the app's own base and its own, similar look.
+    /// </summary>
+    public string? TemplatePath { get; init; }
     /// <summary>Where the CIA is written.</summary>
     public required string OutputPath { get; init; }
     /// <summary>Game name for the HOME Menu.</summary>
@@ -155,8 +158,7 @@ public static class Injection
     public static ArtSet MakeArt(ArtInputs a)
     {
         var gba = a.System == GameSystem.Gba;
-        if (gba && a.TemplatePath is null) throw new InjectorException("A GBA title needs a GBA Virtual Console template.");
-        var baseSmdh = gba ? null : Ncch.Parse(Cia.Parse(N64Injector.BuiltInTemplate()).Content).ExeFs.Get("icon");
+        var baseSmdh = Ncch.Parse(Cia.Parse(gba && a.TemplatePath is not null ? ReadFile(a.TemplatePath) : N64Injector.BuiltInTemplate()).Content).ExeFs.Get("icon");
         var tag = gba ? "GBA" : "N64";
         using var shot = Picture(a.Picture, tag);
         var publisher = a.Publisher ?? (gba ? "Game Boy Advance" : $"Nintendo 64 (ctr64 {Ctr64Version})");
@@ -164,14 +166,14 @@ public static class Injection
         {
             var icon = Styles.Icon(shot);
             var flat = Styles.Banner(shot, a.Title, a.Year, tag, a.GreenFrame);
-            return new ArtSet(Smdh.Build(baseSmdh!, a.Title, a.Title, publisher, icon), Banner.FromImage(flat).Build(), icon, flat);
+            return new ArtSet(Smdh.Build(baseSmdh, a.Title, a.Title, publisher, icon), Banner.FromImage(flat).Build(), icon, flat);
         }
         var tpl = ReadTemplate(a.TemplatePath);
         var tplBanner = VcBanner(tpl);
         var vcIcon = VcStyle.Icon(tpl.ExeFs.Get("icon"), shot);
         var banner = VcStyle.Build(tplBanner, shot, a.Title, a.Year, a.GreenFrame);
         var preview = VcStyle.Preview(banner);
-        var smdh = Smdh.Build(baseSmdh ?? tpl.ExeFs.Get("icon"), a.Title, a.Title, publisher, vcIcon);
+        var smdh = Smdh.Build(gba ? tpl.ExeFs.Get("icon") : baseSmdh, a.Title, a.Title, publisher, vcIcon);
         return new ArtSet(smdh, banner.Build(), vcIcon, preview);
     }
 
@@ -182,8 +184,8 @@ public static class Injection
         log?.Report("Reading the ROM");
         var rom = ReadFile(r.RomPath);
         var info = GbaRomInfo.Read(rom);
-        log?.Report("Reading the template");
-        var templateBytes = ReadFile(r.TemplatePath);
+        log?.Report(r.TemplatePath is null ? "Using the app's own GBA base" : "Reading the template");
+        var templateBytes = r.TemplatePath is null ? GbaBase.Build() : ReadFile(r.TemplatePath);
         var notes = new List<string>();
         if (info.SaveSizeIsGuess && r.Save is null) notes.Add("This game uses EEPROM and the file does not say whether it is 8 or 64 KiB. 8 KiB was assumed: if saving fails, choose EEPROM 64 KiB.");
 

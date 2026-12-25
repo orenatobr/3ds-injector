@@ -13,10 +13,10 @@ Menu like any other title. There is a macOS app (Apple silicon) and a Windows ex
   on the 3DS). The emulator is inside the app. The title behaves like a Virtual Console one: HOME button prompt, the notice on
   the bottom screen, and the same banner, sound and icon.
 
-**GBA needs a GBA Virtual Console CIA of yours as the template**: it provides the console side of the title and its exact 3D
-banner, sound and icon frame, which belong to Nintendo and are not shipped here. **N64 needs only the ROM.** With a template at
-hand (any GBA Virtual Console CIA) the N64 title gets the exact Virtual Console banner, sound and icon frame too; without one the
-app draws a similar banner and icon of its own (a framed screen and a name plate on a flat model, with its own jingle).
+**Neither needs a file of yours.** Both can be made from the ROM alone: the app has its own base for a GBA Virtual Console title,
+and draws its own banner and icon in the Virtual Console look (a framed screen and a name plate on a flat model, the icon bevel, and
+its own jingle). With a **GBA Virtual Console CIA of yours as the template** (optional) the title is built on that known good one
+and gets its exact 3D banner, sound and icon frame, which belong to Nintendo and are not shipped here.
 
 The window layout, the install scripts and the packaging follow [TeconmoonWiiVCInjector](https://github.com/orenatobr/TeconmoonWiiVCInjector).
 
@@ -39,10 +39,10 @@ blocked by Gatekeeper; the command above avoids that. You can also take the file
 1. Pick **Game Boy Advance** or **Nintendo 64** at the top.
 2. Choose the ROM. The app fills in the name (edit it) and a title ID. The ID is derived from the ROM, so the same game always
    gets the same one and a new CIA replaces the old title instead of adding a copy.
-3. The template CIA (required for GBA, optional for N64): the app looks for one by itself in Downloads, Documents and Desktop (a
-   path with "gba" in it and the AGB- product code of a GBA title) and remembers it. If it finds none, choose one: any GBA Virtual
-   Console CIA with decrypted content works, for example one you made before with another injector or one from `/cias/gba` on your
-   3DS. The app never changes it.
+3. Optionally a template CIA: the app looks for one by itself in Downloads, Documents and Desktop (a path with "gba" in it and
+   the AGB- product code of a GBA title) and remembers it. Choose one yourself if you want the exact Virtual Console look: any GBA
+   Virtual Console CIA with decrypted content works, for example one you made before with another injector or one from
+   `/cias/gba` on your 3DS. The app never changes it.
 4. Optionally a picture for the banner and the icon, and where to save. The preview shows the result.
 5. **Create CIA**. Copy the file to the console and install it with FBI.
 
@@ -72,10 +72,12 @@ Keep that build to yourself.
 What was checked, and how:
 
 - **GBA**: re-injecting the ROM of a real Virtual Console CIA into that same CIA reproduces it byte for byte (ExeFS, extended
-  header, NCCH, TMD, ticket, meta). Other ROMs, sizes and save types are covered by unit tests with made-up files. **No GBA CIA
-  from this app has been run on a console or in an emulator yet**: the 3DS GBA mode is not emulated by Azahar.
+  header, NCCH, TMD, ticket, meta). The app's own base, used without a template, rebuilds that same title's ROM and footer, its
+  extended header, its IDs and its flags byte for byte (the test compares them with the real CIA). Other ROMs, sizes and save types
+  are covered by unit tests with made-up files. **No GBA CIA from this app has been run on a console or in an emulator yet**: the 3DS
+  GBA mode is not emulated by Azahar, so treat the version without a template as experimental until it has been tried.
 - **N64**: re-injecting the ROM of a CIA that ran on a New 3DS reproduces it byte for byte. A CIA made from a different ROM was
-  installed in the Azahar emulator and rendered the game. The 69 unit tests, the self test of the engine and the headless self
+  installed in the Azahar emulator and rendered the game. The 76 unit tests, the self test of the engine and the headless self
   test of the window run on every build, on Linux, macOS and Windows.
 - **Windows**: the exe is built and self tested on a Windows runner in CI; it has not been opened on a desktop by hand.
 

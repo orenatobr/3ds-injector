@@ -31,13 +31,13 @@
           <RadioButton Name="ModeGba" Classes="tile" GroupName="Mode" IsChecked="True">
             <StackPanel Spacing="2">
               <TextBlock Classes="label" Text="Game Boy Advance" />
-              <TextBlock Classes="sub" Text="Virtual Console title, injected into a GBA Virtual Console CIA of yours" />
+              <TextBlock Classes="sub" Text="Virtual Console title, built on the app's own base or on a CIA of yours" />
             </StackPanel>
           </RadioButton>
           <RadioButton Name="ModeN64" Classes="tile" Margin="0" GroupName="Mode">
             <StackPanel Spacing="2">
               <TextBlock Classes="label" Text="Nintendo 64" />
-              <TextBlock Classes="sub" Text="One CIA per game, running on ctr64, in the Virtual Console look. Needs only the ROM." />
+              <TextBlock Classes="sub" Text="One CIA per game, running on ctr64, in the Virtual Console look" />
             </StackPanel>
           </RadioButton>
         </UniformGrid>

@@ -9,12 +9,14 @@ project uses [semantic versioning](https://semver.org/).
 
 ### Changed
 
-- **Nintendo 64 needs only the ROM again.** The template became optional for N64. With one (a GBA Virtual Console CIA, found
-  by itself or chosen) the banner is still the exact Virtual Console one; without it the app draws its own similar look: the
-  game's screen in a rounded frame (green for N64, purple for GBA) and a name plate with the console tag, the title and the year,
-  on the plain banner model of bannertool, with the app's own jingle, and the Virtual Console icon bevel. Nothing of it is
-  copied from Nintendo's art.
-- GBA still requires the template, which also gives the console side of the title.
+- **Neither system needs a file of yours any more.** The template is optional for both. With one (a GBA Virtual Console CIA,
+  found by itself or chosen) the title is built on it and gets its exact Virtual Console banner, sound and icon frame; without it the
+  app uses its own look: the game's screen in a rounded frame (green for N64, purple for GBA) and a name plate with the console tag,
+  the title and the year, on the plain banner model of bannertool, with the app's own jingle and the Virtual Console icon bevel.
+  Nothing of it is copied from Nintendo's art.
+- **Own GBA base.** Without a template a GBA title is built on the app's own base: the container of the ctr64 template with the
+  extended header and the 864 byte footer of a Virtual Console GBA title as plain data. The test rebuilds a real title's ROM, footer,
+  extended header, IDs and flags byte for byte with it. It has not been run on a console, so it is experimental.
 
 ### Added
 

@@ -39,6 +39,12 @@ internal static class UiSelfTest
             await Pump();
             Check("starts unable to build", !w.CanBuild && w.Hint.Contains("choose a ROM"));
             Check("no template at the start", !w.TemplateChosen);
+            await w.LoadRomAsync(gba);
+            w.SetOutput(Path.Combine(dir, "own", "no-template.cia"));
+            await Task.Delay(500); await Pump();
+            Check("GBA is ready without a template", w.CanBuild);
+            var ownBase = await w.BuildAsync();
+            Check("GBA CIA written on the app's own base", ownBase is not null && Ncch.Parse(Cia.Parse(File.ReadAllBytes(ownBase.Path)).Content).ProductCode == "AGB-P-ABCD");
             await w.FindTemplateAsync([dir]);
             Check("the template is found by itself in a GBA folder", w.TemplateChosen);
             await w.LoadRomAsync(gba);

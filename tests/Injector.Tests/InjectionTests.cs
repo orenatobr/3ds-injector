@@ -114,10 +114,21 @@ public class InjectionTests
     }
 
     [Fact]
-    public void A_gba_title_cannot_be_drawn_without_a_template()
+    public void Gba_job_without_a_template_uses_the_apps_own_base_and_look()
     {
-        Assert.Contains("needs a GBA Virtual Console template",
-            Assert.Throws<InjectorException>(() => Injection.MakeArt(new Injection.ArtInputs { System = GameSystem.Gba, Title = "T" })).Message);
+        using var d = new TempDir();
+        var r = Injection.RunGba(new GbaRequest { RomPath = d.File("g.gba", Fixtures.GbaRom(2 << 20, "OWN", "QRST", "SRAM_V113")), OutputPath = d.File("g.cia"), Title = "Own Base", Picture = Png() });
+        var cia = Cia.Parse(File.ReadAllBytes(r.Path));
+        Verify.Ncch(cia.Content);
+        Verify.Tmd(File.ReadAllBytes(r.Path), cia.Tmd, cia.Content);
+        var n = Ncch.Parse(cia.Content);
+        var code = n.ExeFs.Get(".code");
+        Assert.Equal((2 << 20) + 864, code.Length);
+        Assert.Equal((byte)GbaSave.Sram, code[code.Length - 864 + 8]);
+        Assert.Equal("AGB-P-QRST", n.ProductCode);
+        Assert.Equal(TitleIds.Make(0x0004000000000000, r.UniqueId), cia.TitleId);
+        Assert.False(VcStyle.Supports(Banner.Parse(n.ExeFs.Get("banner"))));    // the own look, not a template's model
+        Assert.Equal(0x30000u, TitleIds.SaveDataSize(n.ExHeader));
     }
 
     [Fact]

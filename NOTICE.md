@@ -22,6 +22,10 @@ NewerSuperUltimateInjector is free software under the GNU GPL version 2 (see [LI
   > HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
   > OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
+- **GBA base data** (`gba-exheader.bin`, `gba-footer.bin`): the extended header of an ordinary application (process name, save
+  size, service list, kernel flags) and the 864 bytes after the ROM of a Virtual Console GBA title (settings and a colour table),
+  written down from the structure of an existing title for compatibility with the 3DS GBA mode. They are functional data, not
+  art or code. The banner, sound and logo of that title are not included.
 - **Banner jingle** (`jingle.bcwav`) and the drawn icon and banner picture: made for this project (a synthesised chime and plain
   shapes), no third party material.
 - **ctr64** (`src/Injector.Core/Assets/ctr64-template.cia`): [ctr64](https://github.com/gl91306/ctr64) 0.9.6 by gl91306, GPL-2.0, with
