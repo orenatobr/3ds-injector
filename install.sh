@@ -10,12 +10,12 @@
 # INJECTOR_APP_DIR (macOS, default /Applications), INJECTOR_INSTALL_DIR (Windows), INJECTOR_NO_SHORTCUT=1 (Windows).
 set -euo pipefail
 base="${INJECTOR_RELEASE_URL:-https://github.com/orenatobr/3ds-injector/releases/latest/download}"
-# https only, and redirects (GitHub sends downloads to another host) may not leave https; plain http is for a local test server
-case "$base" in
-  https://*) proto='=https' ;;
-  http://127.0.0.1[:/]*|http://localhost[:/]*) proto='=http,https' ;;
-  *) echo "INJECTOR_RELEASE_URL must be https (plain http is only accepted for 127.0.0.1 and localhost)." >&2; exit 1 ;;
-esac
+# https only, and redirects (GitHub sends downloads to another host) may not leave https; plain http is for a local test server.
+# The address must have no user name part (http://127.0.0.1:80@host/ would pass a loose prefix check and reach host).
+if [[ "$base" == *@* ]]; then echo "INJECTOR_RELEASE_URL must not contain @." >&2; exit 1; fi
+if [[ "$base" =~ ^https://[^/]+(/|$) ]]; then proto='=https'
+elif [[ "$base" =~ ^http://(127\.0\.0\.1|localhost)(:[0-9]+)?(/|$) ]]; then proto='=http,https'
+else echo "INJECTOR_RELEASE_URL must be https (plain http is only accepted for 127.0.0.1 and localhost)." >&2; exit 1; fi
 os="${INJECTOR_OS:-$(uname -s)}"
 arch="${INJECTOR_ARCH:-$(uname -m)}"
 tmp=$(mktemp -d)
