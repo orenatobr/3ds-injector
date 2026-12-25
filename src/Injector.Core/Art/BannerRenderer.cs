@@ -70,6 +70,9 @@ public sealed class BannerScene : IDisposable
         long texels = 0;
         foreach (var (name, t) in cgfx.Textures())
         {
+            // Only a texture of a possible size counts: a negative or huge size must not skew the total.
+            try { Pica.CheckTexture(cgfx.Data, t.Offset, t.Width, t.Height, t.Format); }
+            catch (InjectorException) { continue; }
             texels += (long)t.Width * t.Height;
             if (texels > MaxTexels) throw new InjectorException("The banner model has too many texels.");
             try
@@ -121,6 +124,12 @@ public sealed class BannerScene : IDisposable
     private void Frame()
     {
         var samples = Duration > 0 ? 16 : 1;
+        // Meshes may share one big shape, so the points kept are a fixed number however many indices the model lists.
+        long total = 0;
+        foreach (var mesh in model.Meshes)
+            if (mesh.Visible) foreach (var sub in mesh.Shape.SubMeshes) total += sub.Triangles.Length;
+        var stride = (int)(total * samples / 200_000) + 1;
+        var seen = 0L;
         var min = new Vector3(float.MaxValue);
         var max = new Vector3(float.MinValue);
         for (var s = 0; s < samples; s++)
@@ -134,6 +143,7 @@ public sealed class BannerScene : IDisposable
                     var m = BoneMatrix(world, sub);
                     foreach (var t in sub.Triangles)
                     {
+                        if (seen++ % stride != 0) continue;
                         var p = Vector3.Transform(mesh.Shape.Positions[t], m);
                         framePoints.Add(p);
                         min = Vector3.Min(min, p);
