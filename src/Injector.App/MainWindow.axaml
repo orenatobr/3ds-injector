@@ -180,7 +180,7 @@
               <Border Classes="preview" Padding="8">
                 <Image Name="BannerPreview" Stretch="Uniform" MaxHeight="220" AutomationProperties.Name="Banner preview" />
               </Border>
-              <TextBlock Classes="sub" Text="The banner pictures are shown flat here; on the console they sit on the 3D model of your template." />
+              <TextBlock Classes="sub" Text="The banner is animated as the HOME Menu shows it: the 3D model with your pictures. Camera and lighting are approximated." />
             </StackPanel>
           </Border>
 

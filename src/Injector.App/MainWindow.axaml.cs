@@ -33,12 +33,17 @@ public sealed partial class MainWindow : Window
     private bool _templateOk, _titleEdited, _outEdited, _busy, _loading;
     private string _autoTitle = "", _autoOut = "";
     private CancellationTokenSource? _preview;
+    private readonly BannerAnimator _animator;
 
     private GameSystem Mode => ModeN64.IsChecked == true ? GameSystem.N64 : GameSystem.Gba;
 
     public MainWindow()
     {
         InitializeComponent();
+        _animator = new BannerAnimator(frame => BannerPreview.Source = frame);
+        Opened += (_, _) => _animator.SetVisible(true);
+        Closed += (_, _) => _animator.Dispose();
+        PropertyChanged += (_, e) => { if (e.Property == IsVisibleProperty) _animator.SetVisible(IsVisible); };
         VersionText.Text = $"Version {Version}. Game Boy Advance and Nintendo 64 games as installable 3DS titles.";
         SaveCombo.ItemsSource = new[] { "Automatic (detected from the ROM)" }.Concat(Enum.GetValues<GbaSave>().Select(SaveName)).ToList();
         SaveCombo.SelectedIndex = 0;
@@ -366,6 +371,7 @@ public sealed partial class MainWindow : Window
         {
             // no template yet: show the picture itself, so a download or a choice is visibly there
             IconPreview.Source = null; BannerPreview.Source = null;
+            _animator.SetScene(null);
             IconCaption.Text = "Choose the template to see the real banner and icon";
             if (_picture is { } data)
             {
@@ -394,15 +400,17 @@ public sealed partial class MainWindow : Window
                 var art = Injection.MakeArt(inputs);
                 var icon = new Bitmap(new MemoryStream(Injector.Core.Art.Images.Png(art.Icon)));
                 var banner = new Bitmap(new MemoryStream(Injector.Core.Art.Images.Png(art.BannerPreview)));
+                var scene = BannerAnimator.TryLoad(art.Banner); // the 3D banner to animate; null keeps the flat picture
                 var caption = inputs.Title;
                 art.Dispose();
                 if (!ct.IsCancellationRequested)
-                    await Dispatcher.UIThread.InvokeAsync(() => { IconPreview.Source = icon; BannerPreview.Source = banner; IconCaption.Text = caption; });
+                    await Dispatcher.UIThread.InvokeAsync(() => { IconPreview.Source = icon; BannerPreview.Source = banner; IconCaption.Text = caption; _animator.SetScene(scene); });
+                else scene?.Dispose();
             }
             catch (OperationCanceledException) { }
             catch (InjectorException e)
             {
-                await Dispatcher.UIThread.InvokeAsync(() => SetStatus(PictureDot, PictureStatus, "bad", e.Message));
+                await Dispatcher.UIThread.InvokeAsync(() => { _animator.SetScene(null); SetStatus(PictureDot, PictureStatus, "bad", e.Message); });
             }
         });
     }
