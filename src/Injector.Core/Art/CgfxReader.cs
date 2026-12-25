@@ -16,6 +16,9 @@ internal sealed class CgfxReader(byte[] d)
     private const int GlUnsignedByte = 0x1401, GlShort = 0x1402, GlUnsignedShort = 0x1403, GlFloat = 0x1406, GlByte = 0x1400;
     private const int ChannelStartBit = 6, InexistentStartBit = 16;
 
+    /// <summary>Most bones accepted (the pose is solved parent first, so this also bounds the depth of that walk).</summary>
+    private const int MaxBones = 1024;
+
     /// <summary>Reads every model of the file.</summary>
     public IReadOnlyList<CgfxModel> ReadModels() => Bin.Guard(ReadModelsCore, "The banner model");
 
@@ -69,13 +72,24 @@ internal sealed class CgfxReader(byte[] d)
         return Encoding.ASCII.GetString(d, at, (end < 0 ? d.Length : end) - at);
     }
 
+    /// <summary>Largest list or dictionary the reader accepts: real banner models have a few dozen entries.</summary>
+    private const int MaxEntries = 4096;
+
+    /// <summary>Checks the size and place of a table before anything is allocated for it.</summary>
+    private void CheckTable(int count, long start, int entrySize)
+    {
+        if (count > MaxEntries || start < 0 || start + (long)entrySize * count > d.Length)
+            throw new InjectorException("The banner model has a damaged table.");
+    }
+
     /// <summary>Object targets of a list of object pointers stored at <paramref name="field"/> (count, then pointer).</summary>
     private List<int> ReadList(int field)
     {
         var count = I32(field);
-        var result = new List<int>(Math.Max(0, count));
-        if (count <= 0) return result;
+        if (count <= 0) return [];
         var start = field + 4 + (int)U32(field + 4);
+        CheckTable(count, start, 4);
+        var result = new List<int>(count);
         for (var i = 0; i < count; i++)
         {
             var slot = start + 4 * i;
@@ -88,9 +102,10 @@ internal sealed class CgfxReader(byte[] d)
     private List<int> ReadIntList(int field)
     {
         var count = I32(field);
-        var result = new List<int>(Math.Max(0, count));
-        if (count <= 0) return result;
+        if (count <= 0) return [];
         var start = field + 4 + (int)U32(field + 4);
+        CheckTable(count, start, 4);
+        var result = new List<int>(count);
         for (var i = 0; i < count; i++) result.Add(I32(start + 4 * i));
         return result;
     }
@@ -102,6 +117,7 @@ internal sealed class CgfxReader(byte[] d)
         var result = new List<(string, int)>();
         if (count <= 0) return result;
         var dict = field + 4 + (int)U32(field + 4);
+        CheckTable(count, dict + 0xC + 16L, 16);
         if (!d.AsSpan(dict, 4).SequenceEqual("DICT"u8)) throw new InjectorException("The banner model has a damaged dictionary.");
         for (var i = 1; i <= count; i++)
         {
@@ -114,7 +130,9 @@ internal sealed class CgfxReader(byte[] d)
     private List<CgfxBone> ReadBones(int skeleton)
     {
         var bones = new List<CgfxBone>();
-        foreach (var (_, obj) in Dict(skeleton + 0x18))
+        var entries = Dict(skeleton + 0x18);
+        if (entries.Count > MaxBones) throw new InjectorException("The banner model has too many bones.");
+        foreach (var (_, obj) in entries)
         {
             bones.Add(new CgfxBone(
                 Str(obj),
@@ -260,6 +278,9 @@ internal sealed class CgfxReader(byte[] d)
             }
         }
         if (count < 0) count = 0;
+        foreach (var sub in subMeshes)
+            if (sub.Triangles.Any(i => i < 0 || i >= count))
+                throw new InjectorException("The banner model has a face that points past its vertices.");
 
         var positions = new Vector3[count];
         var normals = count > 0 && (sources.ContainsKey(1) || fixedValues.ContainsKey(1)) ? new Vector3[count] : null;

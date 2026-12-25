@@ -16,6 +16,7 @@ public static class Etc1
     /// <summary>Decodes an ETC1 texture of w x h texels (the first mip level) starting at <paramref name="offset"/>.</summary>
     public static SKBitmap Decode(byte[] d, int offset, int w, int h)
     {
+        Pica.CheckTexture(d, offset, w, h, PicaFormat.Etc1);
         var bmp = new SKBitmap(w, h, SKColorType.Rgba8888, SKAlphaType.Opaque);
         var px = new SKColor[w * h];
         var n = 0;

@@ -118,9 +118,23 @@ public static class Pica
         static int Q4(byte v) => (v * 15 + 127) / 255;
     }
 
+    /// <summary>The PICA200 limit for a texture side.</summary>
+    public const int MaxSide = 1024;
+
+    /// <summary>Refuses a texture whose size is impossible or whose texels would run past the data, before any memory is allocated for it.</summary>
+    /// <exception cref="InjectorException">The size or the place of the texture is wrong.</exception>
+    public static void CheckTexture(byte[] d, int offset, int w, int h, PicaFormat fmt)
+    {
+        if (w < 8 || h < 8 || w > MaxSide || h > MaxSide || w % 8 != 0 || h % 8 != 0)
+            throw new InjectorException("The banner has a texture of an impossible size.");
+        var bytes = fmt switch { PicaFormat.Etc1 => w * h / 2, PicaFormat.Rgba8 => w * h * 4, PicaFormat.L8 => w * h, _ => w * h * 2 };
+        if (offset < 0 || (long)offset + bytes > d.Length) throw new InjectorException("A texture of the banner runs past its data.");
+    }
+
     /// <summary>Decodes tiled texels (the first mip level) to a bitmap.</summary>
     public static SKBitmap Decode(byte[] d, int offset, int w, int h, PicaFormat fmt)
     {
+        CheckTexture(d, offset, w, h, fmt);
         if (fmt == PicaFormat.Etc1) return Etc1.Decode(d, offset, w, h);
         var bmp = new SKBitmap(w, h, SKColorType.Rgba8888, SKAlphaType.Unpremul);
         var px = new SKColor[w * h];

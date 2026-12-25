@@ -63,4 +63,25 @@ public class BannerModelRefTests
         });
         Assert.All(model.Meshes, m => Assert.InRange(m.MaterialIndex, 0, model.Materials.Count - 1));
     }
+
+    [RefFact]
+    public void Mutated_real_banners_only_ever_raise_injector_exceptions()
+    {
+        var rnd = new Random(7);
+        foreach (var file in new[] { "ftp/tmc_banner.bnr", "gbaref/x/banner" })
+        {
+            var banner = Banner.Parse(File.ReadAllBytes(Ref.Path_(file)));
+            for (var i = 0; i < 1500; i++)
+            {
+                var m = (byte[])banner.Cgfx.Clone();
+                for (var k = 0; k < 1 + i % 5; k++) m[rnd.Next(i % 3 == 0 ? Math.Min(m.Length, 0x3000) : m.Length)] = (byte)rnd.Next(256);
+                try
+                {
+                    using var scene = BannerScene.Load(new Banner(m, banner.Sound));
+                    using var frame = scene.Render(rnd.NextDouble() * 20, 64, 36);
+                }
+                catch (InjectorException) { }
+            }
+        }
+    }
 }
