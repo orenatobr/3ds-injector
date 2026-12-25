@@ -110,3 +110,15 @@ public class BannerModelRobustnessTests
         Assert.Equal(16, ok.Width);
     }
 }
+
+public class BannerBudgetTests
+{
+    [Fact]
+    public void A_model_that_lists_too_many_textures_is_refused()
+    {
+        var banner = Banner.FromImage(new SkiaSharp.SKBitmap(64, 32));
+        var d = (byte[])banner.Cgfx.Clone();
+        BitConverter.GetBytes(100000u).CopyTo(d, 0x1C + 8);   // texture count of the CGFX header
+        Assert.Throws<InjectorException>(() => new Cgfx(d).Textures());
+    }
+}

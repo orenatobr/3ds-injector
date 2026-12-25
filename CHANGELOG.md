@@ -19,7 +19,8 @@ project uses [semantic versioning](https://semver.org/).
 
 - A damaged or hostile banner model can no longer make the app allocate a lot of memory or crash: lists, dictionaries and bone
   counts are capped and checked against the file size before anything is allocated, textures must be a multiple of 8 and at most
-  1024 texels a side and lie inside the file, and a face that points past its vertices is refused. Such a banner raises a plain
+  1024 texels a side and lie inside the file, a face that points past its vertices is refused, and the whole file has a work
+  budget (entries, vertices, buffer bytes, texture count and texels) so pointers that repeat the same data cannot multiply the cost. Such a banner raises a plain
   error and the preview falls back to the flat picture. Thousands of mutated banners are rendered in the tests.
 
 ## [1.3.0] - 2026-12-25

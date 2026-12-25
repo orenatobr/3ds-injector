@@ -53,6 +53,9 @@ public sealed class BannerScene : IDisposable
         materials = model.Materials.Select(m => new MaterialInfo(m, textures)).ToArray();
     }
 
+    /// <summary>Most texels a banner may decode in total (real banners use about 100 thousand).</summary>
+    private const long MaxTexels = 4L * 1024 * 1024;
+
     /// <summary>Length of the animation in seconds (0 when the model has none); it loops when the animation loops.</summary>
     public double Duration { get; private set; }
 
@@ -64,8 +67,11 @@ public sealed class BannerScene : IDisposable
         var models = cgfx.Models();
         if (models.Count == 0) throw new InjectorException("The banner model has no model in it.");
         var textures = new Dictionary<string, Texel>();
+        long texels = 0;
         foreach (var (name, t) in cgfx.Textures())
         {
+            texels += (long)t.Width * t.Height;
+            if (texels > MaxTexels) throw new InjectorException("The banner model has too many texels.");
             try
             {
                 using var bmp = Pica.Decode(cgfx.Data, t.Offset, t.Width, t.Height, t.Format);

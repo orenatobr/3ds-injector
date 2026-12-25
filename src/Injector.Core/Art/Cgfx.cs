@@ -41,6 +41,9 @@ public sealed class Cgfx(byte[] data)
 
     /// <summary>Texture table by name.</summary>
     /// <exception cref="InjectorException">The data is not a CGFX this reader understands.</exception>
+    /// <summary>Most textures a banner model may list (real ones have four).</summary>
+    public const int MaxTextures = 64;
+
     public Dictionary<string, CgfxTexture> Textures() => Bin.Guard(TexturesCore, "The banner model");
 
     private Dictionary<string, CgfxTexture> TexturesCore()
@@ -49,6 +52,7 @@ public sealed class Cgfx(byte[] data)
         if (d.Length < 0x30 || !d.AsSpan(0, 4).SequenceEqual("CGFX"u8) || !d.AsSpan(0x14, 4).SequenceEqual("DATA"u8))
             throw new InjectorException("The banner model is not a CGFX file.");
         var count = (int)Bin.U32(d, 0x1C + 8);
+        if (count < 0 || count > MaxTextures) throw new InjectorException("The banner has too many textures.");
         var dict = 0x1C + 12 + (int)Bin.U32(d, 0x1C + 12);
         if (!d.AsSpan(dict, 4).SequenceEqual("DICT"u8)) throw new InjectorException("The CGFX has no texture dictionary.");
         var o = new Dictionary<string, CgfxTexture>();

@@ -75,11 +75,27 @@ internal sealed class CgfxReader(byte[] d)
     /// <summary>Largest list or dictionary the reader accepts: real banner models have a few dozen entries.</summary>
     private const int MaxEntries = 4096;
 
+    /// <summary>
+    /// Total work one file may ask for: one unit per list entry or vertex and one per four bytes of buffer read. Each table is
+    /// small on its own, but pointers can alias (many entries pointing at the same big buffer), so the sum is capped too.
+    /// A real banner uses a few thousand units.
+    /// </summary>
+    private const long MaxWork = 4_000_000;
+
+    private long work;
+
+    private void Spend(long units)
+    {
+        work += units;
+        if (work > MaxWork) throw new InjectorException("The banner model is too big or repeats its data.");
+    }
+
     /// <summary>Checks the size and place of a table before anything is allocated for it.</summary>
     private void CheckTable(int count, long start, int entrySize)
     {
         if (count > MaxEntries || start < 0 || start + (long)entrySize * count > d.Length)
             throw new InjectorException("The banner model has a damaged table.");
+        Spend(Math.Max(count, 0));
     }
 
     /// <summary>Object targets of a list of object pointers stored at <paramref name="field"/> (count, then pointer).</summary>
@@ -278,6 +294,7 @@ internal sealed class CgfxReader(byte[] d)
             }
         }
         if (count < 0) count = 0;
+        Spend(count);
         foreach (var sub in subMeshes)
             if (sub.Triangles.Any(i => i < 0 || i >= count))
                 throw new InjectorException("The banner model has a face that points past its vertices.");
@@ -345,6 +362,7 @@ internal sealed class CgfxReader(byte[] d)
     {
         var at = Ptr(slot);
         if (at < 0 || length <= 0) return [];
+        Spend(length / 4 + 1);
         return d.AsSpan(at, length).ToArray();
     }
 
