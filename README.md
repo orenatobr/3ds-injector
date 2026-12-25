@@ -14,8 +14,8 @@ Menu like any other title. There is a macOS app (Apple silicon) and a Windows ex
   the bottom screen, and the same banner, sound and icon.
 
 **Neither needs a file of yours.** Both can be made from the ROM alone: the app has its own base for a GBA Virtual Console title,
-and draws its own banner and icon in the Virtual Console look (a framed screen and a name plate on a flat model, the icon bevel, and
-its own jingle). With a **GBA Virtual Console CIA of yours as the template** (optional) the title is built on that known good one
+and draws its own banner and icon in the Virtual Console look (a framed screen and a name plate on the banner model, the icon bevel, and
+its own jingle). The preview shows the banner animated as the HOME Menu will play it: the 3D model turns and, for a cartridge, spins. With a **GBA Virtual Console CIA of yours as the template** (optional) the title is built on that known good one
 and gets its exact 3D banner, sound and icon frame, which belong to Nintendo and are not shipped here.
 
 The window layout, the install scripts and the packaging follow [TeconmoonWiiVCInjector](https://github.com/orenatobr/TeconmoonWiiVCInjector).
