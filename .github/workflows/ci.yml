@@ -175,6 +175,14 @@ jobs:
           pattern: "{macos-app,windows-exe}"
           path: dist
           merge-multiple: true
+      - name: Check that the tag is a release tag at the commit this run built
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "the tag must look like v1.2.3"; exit 1; }
+          tag_sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/$TAG" --jq .sha)
+          [ "$tag_sha" = "$GITHUB_SHA" ] || { echo "$TAG is at $tag_sha but this run built $GITHUB_SHA: start the workflow on the commit of the tag"; exit 1; }
       - name: Record where the builds came from (verify with gh attestation verify)
         uses: actions/attest-build-provenance@v2
         with:
@@ -185,8 +193,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag }}
-        run: |
-          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "the tag must look like v1.2.3"; exit 1; }
-          tag_sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/$TAG" --jq .sha)
-          [ "$tag_sha" = "$GITHUB_SHA" ] || { echo "$TAG is at $tag_sha but this run built $GITHUB_SHA: start the workflow on the commit of the tag"; exit 1; }
-          gh release upload "$TAG" dist/ThreeDSInjector-macos-arm64.zip dist/ThreeDSInjector-macos-arm64.zip.sha256 dist/ThreeDSInjector-windows-x64.exe dist/ThreeDSInjector-windows-x64.exe.sha256 --clobber --repo "$GITHUB_REPOSITORY"
+        run: gh release upload "$TAG" dist/ThreeDSInjector-macos-arm64.zip dist/ThreeDSInjector-macos-arm64.zip.sha256 dist/ThreeDSInjector-windows-x64.exe dist/ThreeDSInjector-windows-x64.exe.sha256 --clobber --repo "$GITHUB_REPOSITORY"

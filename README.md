@@ -25,7 +25,7 @@ Windows, in PowerShell:
 
     irm https://raw.githubusercontent.com/orenatobr/3ds-injector/main/install.ps1 | iex
 
-Both check the SHA-256 of what they download (a check against a damaged download, not against a hostile release: the checksum sits next to the file). The release files also carry a GitHub build attestation, so you can prove that they were built by this repository's workflow: `gh attestation verify <file> --repo orenatobr/3ds-injector`. The installers accept only https addresses. The macOS app is ad-hoc signed, not notarized, so a zip downloaded in a browser is
+Both check the SHA-256 of what they download (a check against a damaged download, not against a hostile release: the checksum sits next to the file). The release files also carry a GitHub build attestation, so you can prove that they were built by this repository's workflow: `gh attestation verify <file> --repo orenatobr/3ds-injector --signer-workflow orenatobr/3ds-injector/.github/workflows/ci.yml`. The installers accept only https addresses. The macOS app is ad-hoc signed, not notarized, so a zip downloaded in a browser is
 blocked by Gatekeeper; the command above avoids that. You can also take the files from the
 [latest release](https://github.com/orenatobr/3ds-injector/releases/latest).
 

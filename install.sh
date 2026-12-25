@@ -10,8 +10,10 @@
 # INJECTOR_APP_DIR (macOS, default /Applications), INJECTOR_INSTALL_DIR (Windows), INJECTOR_NO_SHORTCUT=1 (Windows).
 set -euo pipefail
 base="${INJECTOR_RELEASE_URL:-https://github.com/orenatobr/3ds-injector/releases/latest/download}"
+# https only, and redirects (GitHub sends downloads to another host) may not leave https; plain http is for a local test server
 case "$base" in
-  https://*|http://127.0.0.1[:/]*|http://localhost[:/]*) ;;
+  https://*) proto='=https' ;;
+  http://127.0.0.1[:/]*|http://localhost[:/]*) proto='=http,https' ;;
   *) echo "INJECTOR_RELEASE_URL must be https (plain http is only accepted for 127.0.0.1 and localhost)." >&2; exit 1 ;;
 esac
 os="${INJECTOR_OS:-$(uname -s)}"
@@ -21,8 +23,8 @@ trap 'rm -rf "$tmp"' EXIT
 
 # download <file name>: the file and its .sha256 sidecar into $tmp, checked
 fetch() {
-  curl -fL --progress-bar -o "$tmp/$1" "$base/$1"
-  curl -fsSL -o "$tmp/$1.sha256" "$base/$1.sha256"
+  curl -fL --proto "$proto" --proto-redir '=https' --progress-bar -o "$tmp/$1" "$base/$1"
+  curl -fsSL --proto "$proto" --proto-redir '=https' -o "$tmp/$1.sha256" "$base/$1.sha256"
   local want got
   want=$(cut -d" " -f1 "$tmp/$1.sha256")
   if command -v sha256sum >/dev/null 2>&1; then got=$(sha256sum "$tmp/$1" | cut -d" " -f1); else got=$(shasum -a 256 "$tmp/$1" | cut -d" " -f1); fi
