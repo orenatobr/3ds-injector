@@ -5,9 +5,7 @@ project uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
-## [1.0.0] - 2026-12-25
-
-First release.
+First version.
 
 ### Added
 
@@ -29,3 +27,11 @@ First release.
 - Self tests inside the shipped binaries (`INJECTOR_SELFTEST=1`, `INJECTOR_UITEST=1`) and 69 unit tests; CI runs them on Linux,
   macOS and Windows.
 - `ctr64/`: the patch, the rebuild script and the notes that go with the GPL source obligation.
+
+### Security
+
+- Damaged or hostile templates, ROMs, pictures and banners end in a clear message instead of a crash; oversized pictures and
+  downloads are refused.
+- The installers accept only https addresses, keep redirects on https and check the SHA-256 of what they download. Release files
+  carry a GitHub build attestation.
+- `ctr64/build.sh` pins the upstream commits and the Docker image.

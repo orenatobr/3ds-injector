@@ -100,6 +100,7 @@ template you choose is read only and never uploaded. The only network request is
 - gl91306, for ctr64, and the authors of Mupen64Plus-Next and GLideN64 beneath it.
 - 3DSGuy, for makerom and the documentation of the CIA formats, and the 3dbrew wiki.
 - TeconMoon and piratesephiroth, for the injector this window is modelled on.
+- Steveice10 and carstene1ns, for bannertool, whose plain banner model the Simple style uses (see [NOTICE.md](NOTICE.md)).
 - Avalonia and SkiaSharp.
 
 ## License

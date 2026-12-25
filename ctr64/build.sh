@@ -8,7 +8,9 @@ set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 OUT="${1:-$HERE/out}"
 WORK="${WORK:-$(mktemp -d)}"
-# Everything the binary is built from is pinned: a tag is checked against its commit, the image by its digest.
+# What the binary is built from is pinned: tags are checked against their commits and the image by its digest. The devkitPro
+# libraries (libctru and friends) are installed from devkitPro's package repository inside that image and are not pinned, which
+# is why a rebuild can differ in bytes from the shipped template.
 CTR64_TAG=v0.9.6
 CTR64_COMMIT=7b2a4d2fabba7e92dc120fb9c0998eecf90a99f9
 MAKEROM_TAG=makerom-v0.18.4   # makerom from 3DSGuy/Project_CTR (MIT)

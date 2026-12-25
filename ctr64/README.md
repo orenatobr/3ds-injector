@@ -12,7 +12,7 @@ title ID and the names for each game. The code (`.code` in the ExeFS) is ctr64 a
 
 - Upstream: ctr64 **v0.9.6**, with the Mupen64Plus-Next patch that upstream keeps in `ctr64/patches` (see `BASE_COMMIT` there).
 - On top of that: [`ctr64-3ds-injector.patch`](ctr64-3ds-injector.patch), 15 files, described below.
-- Built with devkitARM from the `devkitpro/devkitarm` Docker image, and packed with makerom 0.18.4 (Project_CTR, MIT).
+- Built with devkitARM from the `devkitpro/devkitarm` Docker image (pinned by digest in `build.sh`), and packed with makerom 0.18.4 (Project_CTR, MIT).
 
 ## The patch
 
@@ -37,8 +37,9 @@ It clones upstream, applies both patches, compiles in Docker (about 1.5 GB of do
 
     dotnet run tools/make-template.cs -- out/ctr64.cia src/Injector.Core/Assets/ctr64-template.cia
 
-The shipped template was built earlier with the same sources and tools, so the bytes of the code differ slightly from what
-`build.sh` produces today (devkitPro's packages move on). A CIA made from a fresh rebuild was checked to boot and render in the
+The shipped template was built earlier from the same sources with the same compiler image, but the devkitPro libraries that
+`build.sh` installs inside it are not pinned and have moved on, so the bytes of the code differ slightly from what `build.sh`
+produces today. A CIA made from a fresh rebuild was checked to boot and render in the
 Azahar emulator; the CIAs of the shipped template ran on a New 3DS.
 
 ## Not part of the project
