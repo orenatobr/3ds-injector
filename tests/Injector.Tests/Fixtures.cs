@@ -1,81 +1,14 @@
 using System.Security.Cryptography;
-using System.Text;
-using Injector.Core.Formats;
+using Injector.Core;
 
 namespace Injector.Tests;
 
-/// <summary>Synthetic stand-ins for the user's template and ROMs, so the tests need no copyrighted file.</summary>
+/// <summary>Synthetic stand-ins for the user's template and ROMs (the app ships the same ones for its self check).</summary>
 public static class Fixtures
 {
-    public static byte[] Smdh(string name = "Template")
-    {
-        var s = new byte[Cia.SmdhSize];
-        "SMDH"u8.CopyTo(s);
-        for (var lang = 0; lang < 16; lang++) Encoding.Unicode.GetBytes(name).CopyTo(s, 8 + lang * 0x200);
-        return s;
-    }
-
-    /// <summary>A 3DS application CIA shaped like a GBA Virtual Console one: a ROM plus the 864 byte footer in .code.</summary>
-    public static byte[] GbaTemplate(bool encrypted = false, ulong tid = 0x0004000000ABCD00)
-    {
-        var code = new byte[(1 << 20) + 864];
-        var footer = code.AsSpan(1 << 20);
-        for (var i = 0; i < footer.Length; i++) footer[i] = (byte)(i * 7 + 3);
-        Bin.Put32(code, (1 << 20) + 4, 1 << 20);
-        Bin.Put32(code, (1 << 20) + 824, 1 << 20);
-        Bin.Put32(code, (1 << 20) + 836, 1 << 20);
-        return Application(tid, [(".code", code), ("banner", Encoding.ASCII.GetBytes("CBMD" + new string('x', 200))), ("icon", Smdh()), ("logo", new byte[0x2000])],
-            RomFsBuilder.Build([("a.bin", new byte[100])]), encrypted, "AGB-P-TEST");
-    }
-
-    public static byte[] Application(ulong tid, (string Name, byte[] Data)[] exefs, byte[] romfs, bool encrypted, string product)
-    {
-        var n = new Ncch();
-        var h = new byte[0x200];
-        "NCCH"u8.CopyTo(h.AsSpan(0x100));
-        h[0x188 + 7] = (byte)(encrypted ? 0 : 4);
-        n.Header = h;
-        n.ProgramId = n.PartitionId = tid;
-        n.ProductCode = product;
-        n.ExHeader = new byte[0x800];
-        Bin.Put64(n.ExHeader, 0x1C0, 0x30000);
-        foreach (var f in exefs) n.ExeFs.Files.Add(f);
-        n.RomFs = romfs;
-        TitleIds.PatchExHeader(n.ExHeader, tid);
-        var cia = new Cia { Certs = new byte[0x100], Ticket = Signed(0x2C4), Tmd = Signed(0xB34), Meta = new byte[0x3AC0] };
-        Bin.Put16Be(cia.Tmd, 0x140 + 0x9E, 1);
-        cia.Content = n.Build();
-        cia.Seal(tid, 0x30000, 0x0096);
-        return cia.Build();
-    }
-
-    private static byte[] Signed(int size)
-    {
-        var b = new byte[size];
-        Bin.Put32Be(b, 0, 0x10004);
-        return b;
-    }
-
-    public static byte[] GbaRom(int size, string game = "TESTROM", string code = "ABCD", params string[] libs)
-    {
-        var rom = new byte[size];
-        Encoding.ASCII.GetBytes(game).CopyTo(rom, 0xA0);
-        Encoding.ASCII.GetBytes(code).CopyTo(rom, 0xAC);
-        rom[0xB2] = 0x96;
-        var at = 0x400;
-        foreach (var lib in libs) { Encoding.ASCII.GetBytes(lib).CopyTo(rom, at); at += 0x40; }
-        return rom;
-    }
-
-    public static byte[] N64Rom(int size = 0x2000, uint magic = 0x80371240)
-    {
-        var rom = new byte[size];
-        Bin.Put32Be(rom, 0, magic);
-        Bin.Put64Be(rom, 0x10, 0x1122334455667788);
-        Encoding.ASCII.GetBytes("TEST GAME").CopyTo(rom, 0x20);
-        for (var i = 0x40; i < size; i++) rom[i] = (byte)(i ^ (i >> 8));
-        return rom;
-    }
-
+    public static byte[] Smdh(string name = "Template") => Synthetic.Smdh(name);
+    public static byte[] GbaTemplate(bool encrypted = false, ulong tid = 0x0004000000ABCD00) => Synthetic.GbaTemplate(encrypted, tid);
+    public static byte[] GbaRom(int size, string game = "TESTROM", string code = "ABCD", params string[] libs) => Synthetic.GbaRom(size, game, code, libs);
+    public static byte[] N64Rom(int size = 0x2000, uint magic = 0x80371240) => Synthetic.N64Rom(size, magic);
     public static byte[] Sha(byte[] d) => SHA256.HashData(d);
 }

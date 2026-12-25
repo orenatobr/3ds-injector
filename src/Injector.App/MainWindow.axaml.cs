@@ -1,0 +1,454 @@
+using System.Diagnostics;
+using System.Globalization;
+using System.Reflection;
+using System.Text.RegularExpressions;
+using Avalonia;
+using Avalonia.Controls;
+using Ellipse = Avalonia.Controls.Shapes.Ellipse;
+using Avalonia.Interactivity;
+using Avalonia.Media;
+using Avalonia.Media.Imaging;
+using Avalonia.Platform.Storage;
+using Avalonia.Threading;
+using Injector.Core;
+using Injector.Core.Formats;
+using Injector.Core.Gba;
+using Injector.Core.N64;
+
+namespace Injector.App;
+
+public sealed partial class MainWindow : Window
+{
+    /// <summary>The app version, from the assembly.</summary>
+    public static string Version { get; } = Assembly.GetExecutingAssembly().GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0] ?? "dev";
+
+    private static readonly HttpClient Http = new() { DefaultRequestHeaders = { { "User-Agent", "3ds-injector" } }, Timeout = TimeSpan.FromSeconds(20) };
+
+    private readonly AppSettings _settings = AppSettings.Load();
+    private string? _romPath, _templatePath, _lastResult;
+    private GbaRomInfo? _gba;
+    private N64RomInfo? _n64;
+    private uint _suggestedId;
+    private byte[]? _picture;
+    private bool _templateOk, _templateVc, _titleEdited, _outEdited, _styleChosen, _busy, _loading;
+    private string _autoTitle = "", _autoOut = "";
+    private CancellationTokenSource? _preview;
+
+    private GameSystem Mode => ModeN64.IsChecked == true ? GameSystem.N64 : GameSystem.Gba;
+
+    public MainWindow()
+    {
+        InitializeComponent();
+        VersionText.Text = $"Version {Version}. Game Boy Advance and Nintendo 64 games as installable 3DS titles.";
+        SaveCombo.ItemsSource = new[] { "Automatic (detected from the ROM)" }.Concat(Enum.GetValues<GbaSave>().Select(SaveName)).ToList();
+        SaveCombo.SelectedIndex = 0;
+        SettingsBox.Text = N64Settings.Build();
+
+        ModeGba.IsCheckedChanged += (_, _) => { if (ModeGba.IsChecked == true) SwitchMode(); };
+        ModeN64.IsCheckedChanged += (_, _) => { if (ModeN64.IsChecked == true) SwitchMode(); };
+        AboutButton.Click += async (_, _) => await new AboutWindow().ShowDialog(this);
+        RomBrowse.Click += async (_, _) => await BrowseRomAsync();
+        TemplateBrowse.Click += async (_, _) => await BrowseTemplateAsync();
+        OutBrowse.Click += async (_, _) => await BrowseOutputAsync();
+        PictureBrowse.Click += async (_, _) => await BrowsePictureAsync();
+        PictureDownload.Click += async (_, _) => await DownloadPictureAsync();
+        PictureClear.Click += (_, _) => SetPicture(null, null);
+        SettingsReset.Click += (_, _) => SettingsBox.Text = N64Settings.Build();
+        BuildButton.Click += async (_, _) => await BuildAsync();
+        ShowButton.Click += (_, _) => RevealResult();
+        TitleBox.TextChanged += (_, _) => { if (!_loading) _titleEdited = (TitleBox.Text ?? "") != _autoTitle; AfterEdit(suggestOutput: true); };
+        YearBox.TextChanged += (_, _) => AfterEdit();
+        IdAuto.IsCheckedChanged += (_, _) => { ApplyId(); AfterEdit(); };
+        IdBox.TextChanged += (_, _) => AfterEdit();
+        OutPath.TextChanged += (_, _) => { if (!_loading) _outEdited = (OutPath.Text ?? "") != _autoOut; AfterEdit(); };
+        SaveCombo.SelectionChanged += (_, _) => AfterEdit();
+        GreenFrame.IsCheckedChanged += (_, _) => AfterEdit();
+        BigMem.IsCheckedChanged += (_, _) => AfterEdit();
+        StyleSimple.IsCheckedChanged += (_, _) => { if (!_loading && StyleSimple.IsChecked == true) _styleChosen = true; AfterEdit(); };
+        StyleVc.IsCheckedChanged += (_, _) => { if (!_loading && StyleVc.IsChecked == true) _styleChosen = true; AfterEdit(); };
+
+        _loading = true;
+        if (_settings.Mode == "n64") ModeN64.IsChecked = true;
+        _loading = false;
+        if (_settings.GbaTemplate is { } t && File.Exists(t)) SetTemplate(t);
+        SwitchMode();
+    }
+
+    // ---- state helpers -------------------------------------------------------------------------------------------
+
+    private static string SaveName(GbaSave s) => s switch
+    {
+        GbaSave.Eeprom8K => "EEPROM 8 KiB", GbaSave.Eeprom8KAlt => "EEPROM 8 KiB (alternative)",
+        GbaSave.Eeprom64K => "EEPROM 64 KiB", GbaSave.Eeprom64KAlt => "EEPROM 64 KiB (alternative)",
+        GbaSave.Flash512AtmelRtc => "Flash 512 Kbit, Atmel, with clock", GbaSave.Flash512Atmel => "Flash 512 Kbit, Atmel",
+        GbaSave.Flash512SstRtc => "Flash 512 Kbit, SST, with clock", GbaSave.Flash512Sst => "Flash 512 Kbit, SST",
+        GbaSave.Flash512PanasonicRtc => "Flash 512 Kbit, Panasonic, with clock", GbaSave.Flash512Panasonic => "Flash 512 Kbit, Panasonic",
+        GbaSave.Flash1MMacronixRtc => "Flash 1 Mbit, Macronix, with clock", GbaSave.Flash1MMacronix => "Flash 1 Mbit, Macronix",
+        GbaSave.Flash1MSanyoRtc => "Flash 1 Mbit, Sanyo, with clock", GbaSave.Flash1MSanyo => "Flash 1 Mbit, Sanyo",
+        GbaSave.Sram => "SRAM / FRAM 32 KiB", _ => "No save memory",
+    };
+
+    private void SetStatus(Ellipse dot, TextBlock text, string state, string message)
+    {
+        dot.Classes.Set("good", state == "good"); dot.Classes.Set("bad", state == "bad"); dot.Classes.Set("warn", state == "warn");
+        text.Classes.Set("good", state == "good"); text.Classes.Set("bad", state == "bad"); text.Classes.Set("warn", state == "warn");
+        text.Text = message;
+    }
+
+    private static string CleanTitle(string stem)
+    {
+        var t = Regex.Replace(stem, @"\s*[\(\[][^\)\]]*[\)\]]", "").Trim();
+        return t.Length > 0 ? t : stem;
+    }
+
+    private GbaSave? ChosenSave => SaveCombo.SelectedIndex > 0 ? (GbaSave)(SaveCombo.SelectedIndex - 1) : null;
+
+    // ---- mode ----------------------------------------------------------------------------------------------------
+
+    private void SwitchMode()
+    {
+        _loading = true;
+        var gba = Mode == GameSystem.Gba;
+        _settings.Mode = gba ? "gba" : "n64";
+        _romPath = null; _gba = null; _n64 = null; _titleEdited = _outEdited = _styleChosen = false;
+        RomPath.Text = ""; TitleBox.Text = ""; YearBox.Text = ""; OutPath.Text = ""; _autoTitle = _autoOut = ""; _picture = null; _lastResult = null;
+        ResultText.Text = ""; NotesList.ItemsSource = null; LogBox.Text = ""; ShowButton.IsVisible = false;
+        SetStatus(RomDot, RomStatus, "", gba ? "No ROM chosen" : "No ROM chosen");
+        SetPicture(null, null);
+        SavePanel.IsVisible = gba;
+        N64Panel.IsVisible = !gba;
+        ArtStep.Text = gba ? "3" : "2";
+        OutStep.Text = gba ? "4" : "3";
+        TemplateStep.Text = gba ? "2" : "+";
+        TemplateTitle.Text = gba ? "GBA Virtual Console template" : "GBA Virtual Console template (only for the Virtual Console style)";
+        RomBrowseText.Text = "Browse";
+        SaveHint.Text = "";
+        _loading = false;
+        ApplyId();
+        AfterEdit();
+    }
+
+    // ---- file pickers --------------------------------------------------------------------------------------------
+
+    private async Task<string?> PickAsync(string title, string name, string[] patterns, string? folder)
+    {
+        var options = new FilePickerOpenOptions
+        {
+            Title = title, AllowMultiple = false,
+            FileTypeFilter = [new FilePickerFileType(name) { Patterns = patterns }, FilePickerFileTypes.All],
+        };
+        if (folder is not null && Directory.Exists(folder)) options.SuggestedStartLocation = await StorageProvider.TryGetFolderFromPathAsync(folder);
+        var files = await StorageProvider.OpenFilePickerAsync(options);
+        return files.Count == 0 ? null : files[0].TryGetLocalPath();
+    }
+
+    private async Task BrowseRomAsync()
+    {
+        var gba = Mode == GameSystem.Gba;
+        var path = await PickAsync(gba ? "Choose a GBA ROM" : "Choose an N64 ROM", gba ? "GBA ROM" : "N64 ROM",
+            gba ? ["*.gba", "*.agb", "*.bin"] : ["*.z64", "*.v64", "*.n64", "*.rom"], _settings.RomFolder);
+        if (path is not null) await LoadRomAsync(path);
+    }
+
+    private async Task BrowseTemplateAsync()
+    {
+        var path = await PickAsync("Choose a GBA Virtual Console CIA", "CIA", ["*.cia"], _templatePath is null ? null : Path.GetDirectoryName(_templatePath));
+        if (path is not null) SetTemplate(path);
+    }
+
+    private async Task BrowsePictureAsync()
+    {
+        var path = await PickAsync("Choose a picture", "Pictures", ["*.png", "*.jpg", "*.jpeg", "*.bmp", "*.gif", "*.webp"], _settings.RomFolder);
+        if (path is null) return;
+        try { SetPicture(await File.ReadAllBytesAsync(path), Path.GetFileName(path)); }
+        catch (IOException e) { SetStatus(PictureDot, PictureStatus, "bad", e.Message); }
+    }
+
+    private async Task BrowseOutputAsync()
+    {
+        var options = new FilePickerSaveOptions
+        {
+            Title = "Save the CIA as", DefaultExtension = "cia", ShowOverwritePrompt = true,
+            SuggestedFileName = Path.GetFileName(OutPath.Text) is { Length: > 0 } n ? n : SafeFile(TitleBox.Text) + ".cia",
+            FileTypeChoices = [new FilePickerFileType("CIA") { Patterns = ["*.cia"] }],
+        };
+        var folder = Path.GetDirectoryName(OutPath.Text ?? "") is { Length: > 0 } d ? d : _settings.OutputFolder;
+        if (folder is not null && Directory.Exists(folder)) options.SuggestedStartLocation = await StorageProvider.TryGetFolderFromPathAsync(folder);
+        var file = await StorageProvider.SaveFilePickerAsync(options);
+        if (file?.TryGetLocalPath() is { } p) OutPath.Text = p;
+    }
+
+    private static string SafeFile(string? name) => N64Injector.SafeName(string.IsNullOrWhiteSpace(name) ? "game" : name!);
+
+    // ---- loading inputs ------------------------------------------------------------------------------------------
+
+    /// <summary>Reads a ROM, shows what was found and fills in the defaults (also used by the UI self-test).</summary>
+    internal async Task LoadRomAsync(string path)
+    {
+        _romPath = path;
+        _settings.RomFolder = Path.GetDirectoryName(path);
+        RomPath.Text = path;
+        try
+        {
+            var data = await File.ReadAllBytesAsync(path);
+            var stem = Path.GetFileNameWithoutExtension(path);
+            if (Mode == GameSystem.Gba)
+            {
+                _gba = GbaRomInfo.Read(data);
+                _suggestedId = Injection.SuggestId(data, Injection.GbaIdFirst, Injection.GbaIdLast);
+                SetStatus(RomDot, RomStatus, "good", $"{(_gba.Title.Length > 0 ? _gba.Title : "GBA ROM")}, game code {_gba.GameCode}, {data.Length / 1024.0 / 1024.0:0.#} MiB");
+                SaveHint.Text = $"Detected: {SaveName(_gba.Save)}{(_gba.HasRtc ? " (the game has a clock)" : "")}." +
+                    (_gba.SaveSizeIsGuess ? " EEPROM games do not say whether they have 8 or 64 KiB: if saving fails, choose 64 KiB." : "");
+                SetDefaults(CleanTitle(stem) is { Length: > 0 } t ? t : _gba.Title);
+            }
+            else
+            {
+                var z64 = N64RomInfo.ToBigEndian(data);
+                _n64 = N64RomInfo.Read(z64);
+                _suggestedId = Injection.SuggestId(z64, Injection.N64IdFirst, Injection.N64IdLast);
+                var big = data.Length >= 64 << 20;
+                SetStatus(RomDot, RomStatus, "good", $"{(_n64.InternalName.Length > 0 ? _n64.InternalName : "N64 ROM")}, {data.Length / 1024.0 / 1024.0:0.#} MiB");
+                if (big && !_titleEdited) BigMem.IsChecked = true;
+                SetDefaults(CleanTitle(stem));
+            }
+        }
+        catch (Exception e) when (e is InjectorException or IOException or UnauthorizedAccessException)
+        {
+            _gba = null; _n64 = null;
+            SetStatus(RomDot, RomStatus, "bad", e.Message);
+        }
+        ApplyId();
+        AfterEdit(suggestOutput: true);
+    }
+
+    private void SetDefaults(string title)
+    {
+        _loading = true;
+        if (!_titleEdited) { _autoTitle = title; TitleBox.Text = title; }
+        _loading = false;
+    }
+
+    /// <summary>Checks and remembers a template CIA (also used by the UI self-test).</summary>
+    internal void SetTemplate(string path)
+    {
+        _templatePath = path;
+        TemplatePath.Text = path;
+        try
+        {
+            var (desc, vc) = Injection.InspectGbaTemplate(path);
+            _templateOk = true; _templateVc = vc;
+            SetStatus(TemplateDot, TemplateStatus, "good", desc + (vc ? ", the Virtual Console style works with it" : ", only the simple style works with it"));
+            _settings.GbaTemplate = path;
+            if (vc && !_styleChosen) { _loading = true; StyleVc.IsChecked = true; _loading = false; }
+        }
+        catch (InjectorException e)
+        {
+            _templateOk = false; _templateVc = false;
+            SetStatus(TemplateDot, TemplateStatus, "bad", e.Message);
+        }
+        AfterEdit();
+    }
+
+    private void SetPicture(byte[]? data, string? name)
+    {
+        _picture = data;
+        if (data is null) SetStatus(PictureDot, PictureStatus, "", "No picture: a placeholder is drawn");
+        else SetStatus(PictureDot, PictureStatus, "good", name ?? "Picture loaded");
+        PictureClear.IsEnabled = data is not null;
+        AfterEdit();
+    }
+
+    private async Task DownloadPictureAsync()
+    {
+        if (_romPath is null) { SetStatus(PictureDot, PictureStatus, "warn", "Choose the ROM first: its name is what is looked up."); return; }
+        PictureDownload.IsEnabled = false;
+        SetStatus(PictureDot, PictureStatus, "", "Looking it up...");
+        try
+        {
+            var data = await Covers.TryDownloadAsync(Http, Mode, Path.GetFileNameWithoutExtension(_romPath));
+            if (data is null) SetStatus(PictureDot, PictureStatus, "warn", "Nothing found under that name. Choose a picture yourself.");
+            else SetPicture(data, "Downloaded title screen");
+        }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException)
+        {
+            SetStatus(PictureDot, PictureStatus, "warn", "Could not reach the server. Choose a picture yourself.");
+        }
+        finally { PictureDownload.IsEnabled = true; }
+    }
+
+    // ---- id, validation, preview ---------------------------------------------------------------------------------
+
+    private void ApplyId()
+    {
+        var auto = IdAuto.IsChecked == true;
+        IdBox.IsReadOnly = auto;
+        IdBox.Classes.Set("locked", auto);
+        if (auto) { _loading = true; IdBox.Text = _romPath is null ? "" : _suggestedId.ToString("X5", CultureInfo.InvariantCulture); _loading = false; }
+    }
+
+    private uint? ParsedId()
+    {
+        var t = IdBox.Text?.Trim() ?? "";
+        return t.Length > 0 && uint.TryParse(t, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var v) && v <= TitleIds.MaxUnique ? v : null;
+    }
+
+    private void AfterEdit(bool suggestOutput = false)
+    {
+        if (_loading) return;
+        var gba = Mode == GameSystem.Gba;
+        // style availability
+        StyleVc.IsEnabled = gba ? _templateOk && _templateVc : _templatePath is null || _templateOk && _templateVc;
+        if (gba && !StyleVc.IsEnabled && StyleVc.IsChecked == true) { _loading = true; StyleSimple.IsChecked = true; _loading = false; }
+        var vc = StyleVc.IsChecked == true;
+        GreenFrame.IsVisible = vc;
+        YearBox.IsEnabled = vc;
+        TemplateCard.IsVisible = gba || vc;
+
+        if (suggestOutput && !_outEdited && _romPath is not null && !string.IsNullOrWhiteSpace(TitleBox.Text))
+        {
+            _loading = true;
+            _autoOut = Path.Combine(_settings.OutputFolder is { } f && Directory.Exists(f) ? f : Path.GetDirectoryName(_romPath)!, SafeFile(TitleBox.Text) + ".cia");
+            OutPath.Text = _autoOut;
+            _loading = false;
+        }
+
+        var problems = new List<string>();
+        if (_romPath is null) problems.Add("choose a ROM");
+        else if ((gba ? _gba : (object?)_n64) is null) problems.Add("choose a usable ROM");
+        if (gba && !_templateOk) problems.Add("choose a template CIA");
+        if (string.IsNullOrWhiteSpace(TitleBox.Text)) problems.Add("type a name");
+        var idBad = IdAuto.IsChecked != true && ParsedId() is null;
+        if (idBad) problems.Add("fix the title ID");
+        if (string.IsNullOrWhiteSpace(OutPath.Text)) problems.Add("choose where to save");
+        TitleError.IsVisible = _titleEdited && string.IsNullOrWhiteSpace(TitleBox.Text);
+        TitleError.Text = "Type a name for the HOME Menu.";
+        IdError.IsVisible = idBad;
+        IdError.Text = $"Use 1 to 5 hexadecimal digits, at most {TitleIds.MaxUnique:X5}.";
+        var outBad = !string.IsNullOrWhiteSpace(OutPath.Text) && !OutPath.Text!.EndsWith(".cia", StringComparison.OrdinalIgnoreCase);
+        OutError.IsVisible = outBad; OutError.Text = "The file name should end in .cia, or FBI will not list it.";
+        BuildButton.IsEnabled = problems.Count == 0 && !_busy;
+        BuildHint.Text = problems.Count == 0 ? "" : "To continue: " + string.Join(", ", problems) + ".";
+        SchedulePreview();
+    }
+
+    private void SchedulePreview()
+    {
+        _preview?.Cancel();
+        _preview = new CancellationTokenSource();
+        var ct = _preview.Token;
+        var inputs = CurrentArt();
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await Task.Delay(250, ct);
+                var art = MakeArtOrFallback(inputs);
+                var icon = new Bitmap(new MemoryStream(Injector.Core.Art.Images.Png(art.Icon)));
+                var banner = new Bitmap(new MemoryStream(Injector.Core.Art.Images.Png(art.BannerPreview)));
+                var caption = inputs.Title;
+                art.Dispose();
+                if (!ct.IsCancellationRequested)
+                    await Dispatcher.UIThread.InvokeAsync(() => { IconPreview.Source = icon; BannerPreview.Source = banner; IconCaption.Text = caption; });
+            }
+            catch (OperationCanceledException) { }
+            catch (InjectorException e)
+            {
+                await Dispatcher.UIThread.InvokeAsync(() => SetStatus(PictureDot, PictureStatus, "bad", e.Message));
+            }
+        });
+    }
+
+    private Injection.ArtInputs CurrentArt() => new()
+    {
+        System = Mode, Title = string.IsNullOrWhiteSpace(TitleBox.Text) ? "Game name" : TitleBox.Text!.Trim(),
+        Style = StyleVc.IsChecked == true ? ArtStyle.VirtualConsole : ArtStyle.Simple,
+        Picture = _picture, Year = string.IsNullOrWhiteSpace(YearBox.Text) ? null : YearBox.Text!.Trim(),
+        GreenFrame = GreenFrame.IsChecked == true, TemplatePath = _templateOk || Mode == GameSystem.N64 ? _templatePath : null,
+    };
+
+    /// <summary>A GBA job needs a template for its base icon; before one is chosen, the preview shows the simple style on the built-in base.</summary>
+    private static Injection.ArtSet MakeArtOrFallback(Injection.ArtInputs a) =>
+        Injection.MakeArt(a.System == GameSystem.Gba && a.TemplatePath is null ? new Injection.ArtInputs { System = GameSystem.N64, Title = a.Title, Style = ArtStyle.Simple, Picture = a.Picture, Label = null, Publisher = "Game Boy Advance" } : a);
+
+    // ---- build ---------------------------------------------------------------------------------------------------
+
+    /// <summary>Runs the job with what the form says and shows the outcome. Returns the result, or <c>null</c> after an error.</summary>
+    internal async Task<InjectionResult?> BuildAsync()
+    {
+        _busy = true; BuildButton.IsEnabled = false; Busy.IsVisible = true; ShowButton.IsVisible = false;
+        ResultText.Text = ""; ResultText.Classes.Set("bad", false); ResultText.Classes.Set("good", false); NotesList.ItemsSource = null; LogBox.Text = "";
+        var log = new Progress<string>(m => LogBox.Text += m + "\n");
+        var id = IdAuto.IsChecked == true ? (uint?)null : ParsedId();
+        var title = TitleBox.Text!.Trim();
+        var year = string.IsNullOrWhiteSpace(YearBox.Text) ? null : YearBox.Text!.Trim();
+        var style = StyleVc.IsChecked == true ? ArtStyle.VirtualConsole : ArtStyle.Simple;
+        try
+        {
+            // Everything is read from the controls here, on the UI thread; the worker only gets plain values.
+            Func<InjectionResult> job;
+            if (Mode == GameSystem.Gba)
+            {
+                var req = new GbaRequest
+                {
+                    RomPath = _romPath!, TemplatePath = _templatePath!, OutputPath = OutPath.Text!.Trim(), Title = title, UniqueId = id,
+                    Save = ChosenSave, Style = style, Picture = _picture, Year = year, GreenFrame = GreenFrame.IsChecked == true,
+                };
+                job = () => Injection.RunGba(req, log);
+            }
+            else
+            {
+                var req = new N64Request
+                {
+                    RomPath = _romPath!, OutputPath = OutPath.Text!.Trim(), Title = title, UniqueId = id, BigMemory = BigMem.IsChecked == true,
+                    Settings = SettingsBox.Text is { Length: > 0 } s && s != N64Settings.Build() ? s.Replace("\r\n", "\n") : null,
+                    Style = style, VcTemplatePath = _templatePath, Picture = _picture, Year = year, GreenFrame = GreenFrame.IsChecked == true,
+                };
+                job = () => Injection.RunN64(req, log);
+            }
+            var result = await Task.Run(job);
+            _lastResult = result.Path;
+            _settings.OutputFolder = Path.GetDirectoryName(result.Path);
+            _settings.Save();
+            ResultText.Text = $"Done: {Path.GetFileName(result.Path)} ({result.Bytes / 1024.0 / 1024.0:0.#} MiB, title ID {result.UniqueId:X5})";
+            ResultText.Classes.Set("good", true);
+            NotesList.ItemsSource = result.Notes.Select(n => new TextBlock { Text = "• " + n, Classes = { "sub", "warn" } }).ToList();
+            ShowButton.IsVisible = true;
+            return result;
+        }
+        catch (InjectorException e)
+        {
+            ResultText.Text = e.Message;
+            ResultText.Classes.Set("bad", true);
+            return null;
+        }
+        finally
+        {
+            _busy = false; Busy.IsVisible = false;
+            AfterEdit();
+        }
+    }
+
+    private void RevealResult()
+    {
+        if (_lastResult is null) return;
+        try
+        {
+            if (OperatingSystem.IsMacOS()) Process.Start("open", ["-R", _lastResult]);
+            else if (OperatingSystem.IsWindows()) Process.Start("explorer.exe", $"/select,\"{_lastResult}\"");
+            else Process.Start("xdg-open", Path.GetDirectoryName(_lastResult)!);
+        }
+        catch (Exception e) when (e is IOException or System.ComponentModel.Win32Exception) { ResultText.Text = "Could not open the folder: " + e.Message; }
+    }
+
+    // ---- hooks for the self-test ---------------------------------------------------------------------------------
+
+    internal void Pick(GameSystem system) { if (system == GameSystem.N64) ModeN64.IsChecked = true; else ModeGba.IsChecked = true; }
+    internal void SetTitle(string t) { TitleBox.Text = t; _titleEdited = t != _autoTitle; }
+    internal void SetOutput(string p) { OutPath.Text = p; _outEdited = p != _autoOut; }
+    internal string TitleValue => TitleBox.Text ?? "";
+    internal bool CanBuild => BuildButton.IsEnabled;
+    internal string Hint => BuildHint.Text ?? "";
+    internal string RomStatusText => RomStatus.Text ?? "";
+    internal bool UsePicture(byte[] data) { SetPicture(data, "test"); return _picture is not null; }
+    internal bool IconShown => IconPreview.Source is not null && BannerPreview.Source is not null;
+}

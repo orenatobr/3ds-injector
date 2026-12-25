@@ -1,0 +1,84 @@
+using Avalonia.Headless;
+using Avalonia.Threading;
+using Injector.Core;
+using Injector.Core.Formats;
+
+namespace Injector.App;
+
+/// <summary>Drives the real window through both modes (<c>INJECTOR_UITEST=1</c>) and checks what it shows and writes.</summary>
+internal static class UiSelfTest
+{
+    public static async Task<int> RunAsync(MainWindow w)
+    {
+        var failures = 0;
+        void Check(string name, bool ok)
+        {
+            Console.WriteLine(ok ? $"PASS {name}" : $"FAIL {name}");
+            if (!ok) failures++;
+        }
+        var dir = Directory.CreateTempSubdirectory("injector-uitest-").FullName;
+        try
+        {
+            var tpl = Path.Combine(dir, "t.cia");
+            File.WriteAllBytes(tpl, Synthetic.GbaTemplate());
+            var gba = Path.Combine(dir, "My Game (Europe).gba");
+            File.WriteAllBytes(gba, Synthetic.GbaRom(1 << 20, "MYGAME", "ABCD", "FLASH1M_V103"));
+            var n64 = Path.Combine(dir, "Hero 64 (USA).z64");
+            File.WriteAllBytes(n64, Synthetic.N64Rom(0x30000));
+
+            w.Pick(GameSystem.Gba);
+            await Pump();
+            Check("starts unable to build", !w.CanBuild && w.Hint.Contains("choose a ROM"));
+            w.SetTemplate(tpl);
+            await w.LoadRomAsync(gba);
+            Check("GBA ROM recognised", w.RomStatusText.Contains("MYGAME"));
+            Check("title defaults from the file name", w.TitleValue == "My Game");
+            Check("GBA waits for the output path", !w.CanBuild || w.Hint.Length == 0);
+            w.SetOutput(Path.Combine(dir, "out", "My Game.cia"));
+            await Task.Delay(600); await Pump();
+            Check("GBA ready to build" + (w.CanBuild ? "" : " (" + w.Hint + ")"), w.CanBuild);
+            Check("preview drawn", w.IconShown);
+            Shot(w, "gba-ready");
+            var gbaResult = await w.BuildAsync();
+            Shot(w, "gba-done");
+            Check("GBA CIA written", gbaResult is not null && File.Exists(gbaResult.Path) && Cia.Parse(File.ReadAllBytes(gbaResult.Path)).TitleId != 0);
+
+            w.Pick(GameSystem.N64);
+            await Pump();
+            Check("mode switch clears the form", !w.CanBuild);
+            await w.LoadRomAsync(n64);
+            Check("N64 ROM recognised", w.RomStatusText.Contains("TEST GAME"));
+            Check("N64 title defaults from the file name", w.TitleValue == "Hero 64");
+            w.SetTitle("Hero 64");
+            w.SetOutput(Path.Combine(dir, "hero.cia"));
+            await Task.Delay(600); await Pump();
+            Check("N64 ready to build", w.CanBuild);
+            Shot(w, "n64-ready");
+            var n64Result = await w.BuildAsync();
+            Check("N64 CIA written", n64Result is not null && Ncch.Parse(Cia.Parse(File.ReadAllBytes(n64Result.Path)).Content).ExeFs.Get("banner").Length > 0);
+
+            w.SetOutput(n64);
+            await Pump();
+            var refused = await w.BuildAsync();
+            Check("refuses to overwrite the ROM", refused is null);
+        }
+        catch (Exception e)
+        {
+            Console.WriteLine($"FAIL exception: {e}");
+            failures++;
+        }
+        finally { try { Directory.Delete(dir, true); } catch (IOException) { } }
+        Console.WriteLine(failures == 0 ? "ALL PASS" : $"{failures} FAILED");
+        return failures == 0 ? 0 : 1;
+    }
+
+    /// <summary>With INJECTOR_SCREENSHOTS=folder, saves what the window looks like at this point (used for the README and for review).</summary>
+    private static void Shot(MainWindow w, string name)
+    {
+        if (Environment.GetEnvironmentVariable("INJECTOR_SCREENSHOTS") is not { Length: > 0 } dir) return;
+        Directory.CreateDirectory(dir);
+        w.CaptureRenderedFrame()?.Save(Path.Combine(dir, name + ".png"));
+    }
+
+    private static Task Pump() => Dispatcher.UIThread.InvokeAsync(() => { }).GetTask();
+}

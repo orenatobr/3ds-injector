@@ -119,3 +119,41 @@ public class InjectionTests
         Assert.Equal((raw[14], raw[13], raw[15]), (g[15], g[14], g[13]));
     }
 }
+
+public class CoverTests
+{
+    [Fact]
+    public void Urls_follow_the_libretro_layout_and_escape_names()
+    {
+        var urls = Covers.Urls(GameSystem.N64, "Banjo-Kazooie (USA) (Rev 1)");
+        Assert.Equal("https://raw.githubusercontent.com/libretro-thumbnails/Nintendo_-_Nintendo_64/master/Named_Titles/Banjo-Kazooie%20%28USA%29%20%28Rev%201%29.png", urls[0]);
+        Assert.Contains(urls, u => u.EndsWith("Named_Titles/Banjo-Kazooie%20%28USA%29.png"));
+        Assert.Equal(6, urls.Count);
+        Assert.Contains("Game_Boy_Advance", Covers.Urls(GameSystem.Gba, "X (USA)")[0]);
+        Assert.Equal("Tom_Jerry_ x", Covers.Safe("Tom/Jerry: x"));
+        Assert.Equal("a_b_c", Covers.Safe("a&b*c"));
+    }
+
+    [Fact]
+    public async Task Download_takes_the_first_png_and_skips_misses_and_errors()
+    {
+        var calls = new List<string>();
+        var handler = new Stub(u =>
+        {
+            calls.Add(u);
+            if (u.Contains("Named_Titles")) return new HttpResponseMessage(System.Net.HttpStatusCode.NotFound);
+            if (u.Contains("Named_Snaps") && calls.Count == 3) throw new HttpRequestException("boom");
+            return new HttpResponseMessage { Content = new ByteArrayContent([0x89, (byte)'P', (byte)'N', (byte)'G', 13, 10, 26, 10, 1]) };
+        });
+        var data = await Covers.TryDownloadAsync(new HttpClient(handler), GameSystem.Gba, "Game (USA)");
+        Assert.NotNull(data);
+        Assert.Contains("Named_Snaps", calls[^1]);
+        var none = await Covers.TryDownloadAsync(new HttpClient(new Stub(_ => new HttpResponseMessage(System.Net.HttpStatusCode.NotFound))), GameSystem.Gba, "Nope");
+        Assert.Null(none);
+    }
+
+    private sealed class Stub(Func<string, HttpResponseMessage> f) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) => Task.FromResult(f(request.RequestUri!.ToString()));
+    }
+}

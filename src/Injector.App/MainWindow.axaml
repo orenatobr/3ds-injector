@@ -1,0 +1,214 @@
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="Injector.App.MainWindow" Width="1060" Height="800" MinWidth="960" MinHeight="680"
+        Title="3DS Injector" FontSize="13" Icon="avares://ThreeDSInjector/Assets/app.png">
+  <Grid RowDefinitions="Auto,*">
+
+    <!-- header band: brand, system tiles, about -->
+    <Border Grid.Row="0" Background="{DynamicResource BandBackground}" BorderBrush="{DynamicResource CardBorder}" BorderThickness="0,0,0,1" Padding="24,18,24,18">
+      <StackPanel Spacing="16">
+        <Grid ColumnDefinitions="Auto,*,Auto">
+          <Border Width="40" Height="40" CornerRadius="11" VerticalAlignment="Center">
+            <Border.Background>
+              <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,100%">
+                <GradientStop Offset="0" Color="{DynamicResource LogoStart}" />
+                <GradientStop Offset="1" Color="{DynamicResource LogoEnd}" />
+              </LinearGradientBrush>
+            </Border.Background>
+            <Path Classes="icon" Stroke="White" Width="22" Height="22" Data="{StaticResource IconBox}" />
+          </Border>
+          <StackPanel Grid.Column="1" Margin="14,0,0,0" VerticalAlignment="Center" Spacing="1">
+            <TextBlock Classes="h1" Text="3DS Injector" />
+            <TextBlock Name="VersionText" Classes="sub" Text="Game Boy Advance and Nintendo 64 games as installable 3DS titles" />
+          </StackPanel>
+          <Button Name="AboutButton" Grid.Column="2" Classes="ghost" VerticalAlignment="Center" AutomationProperties.Name="About and credits">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <Path Classes="icon muted" Data="{StaticResource IconInfo}" />
+              <TextBlock Text="About" />
+            </StackPanel>
+          </Button>
+        </Grid>
+        <UniformGrid Columns="2">
+          <RadioButton Name="ModeGba" Classes="tile" GroupName="Mode" IsChecked="True">
+            <StackPanel Spacing="2">
+              <TextBlock Classes="label" Text="Game Boy Advance" />
+              <TextBlock Classes="sub" Text="Virtual Console title, needs a GBA Virtual Console CIA of yours as the template" />
+            </StackPanel>
+          </RadioButton>
+          <RadioButton Name="ModeN64" Classes="tile" Margin="0" GroupName="Mode">
+            <StackPanel Spacing="2">
+              <TextBlock Classes="label" Text="Nintendo 64" />
+              <TextBlock Classes="sub" Text="One CIA per game, running on ctr64 (nothing else to provide)" />
+            </StackPanel>
+          </RadioButton>
+        </UniformGrid>
+      </StackPanel>
+    </Border>
+
+    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+      <Grid Margin="24" ColumnDefinitions="*,370" ColumnSpacing="20">
+
+        <StackPanel Grid.Column="0" Spacing="16">
+
+          <!-- 1 game -->
+          <Border Classes="card">
+            <StackPanel Spacing="12">
+              <StackPanel Orientation="Horizontal" Spacing="10">
+                <Border Classes="stepnum"><TextBlock Text="1" /></Border>
+                <TextBlock Classes="h2" Text="Game" VerticalAlignment="Center" />
+              </StackPanel>
+              <StackPanel Spacing="4">
+                <TextBlock Classes="label" Text="ROM" />
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                  <TextBox Name="RomPath" IsReadOnly="True" Classes="locked" PlaceholderText="Choose the ROM file" AutomationProperties.Name="ROM path" />
+                  <Button Name="RomBrowse" Grid.Column="1" Classes="ghost browse">
+                    <StackPanel Orientation="Horizontal" Spacing="8"><Path Classes="icon muted" Data="{StaticResource IconFolder}" /><TextBlock Name="RomBrowseText" Text="Browse" /></StackPanel>
+                  </Button>
+                </Grid>
+                <StackPanel Orientation="Horizontal" Spacing="8"><Ellipse Name="RomDot" Classes="dot" /><TextBlock Name="RomStatus" Classes="sub" Text="No ROM chosen" /></StackPanel>
+              </StackPanel>
+              <Grid ColumnDefinitions="*,110" ColumnSpacing="12">
+                <StackPanel Spacing="4">
+                  <TextBlock Classes="label" Text="Name on the HOME Menu" />
+                  <TextBox Name="TitleBox" MaxLength="60" AutomationProperties.Name="Game name" />
+                  <TextBlock Name="TitleError" Classes="sub bad" IsVisible="False" />
+                </StackPanel>
+                <StackPanel Grid.Column="1" Spacing="4">
+                  <TextBlock Classes="label" Text="Year" />
+                  <TextBox Name="YearBox" MaxLength="4" PlaceholderText="optional" AutomationProperties.Name="Release year" />
+                </StackPanel>
+              </Grid>
+              <Grid ColumnDefinitions="*,200" ColumnSpacing="12">
+                <StackPanel Spacing="4">
+                  <TextBlock Classes="label" Text="Title ID" />
+                  <CheckBox Name="IdAuto" IsChecked="True" Content="Pick it from the ROM (the same game always gets the same ID, so installing again replaces it)" />
+                </StackPanel>
+                <StackPanel Grid.Column="1" Spacing="4">
+                  <TextBox Name="IdBox" MaxLength="5" Classes="locked" AutomationProperties.Name="Title ID in hexadecimal" />
+                  <TextBlock Name="IdError" Classes="sub bad" IsVisible="False" />
+                </StackPanel>
+              </Grid>
+              <StackPanel Name="SavePanel" Spacing="4">
+                <TextBlock Classes="label" Text="Save memory" />
+                <ComboBox Name="SaveCombo" AutomationProperties.Name="Save memory" />
+                <TextBlock Name="SaveHint" Classes="sub" />
+              </StackPanel>
+              <StackPanel Name="N64Panel" Spacing="8">
+                <CheckBox Name="BigMem" Content="Use the 178 MB memory mode (New 3DS only; ctr64 recommends it for 64 MiB games such as Conker and Pokémon Stadium 2)" />
+                <Expander Header="Game settings (settings.txt, advanced)">
+                  <StackPanel Spacing="6" Margin="0,8,0,0">
+                    <TextBlock Classes="sub" Text="One key=value per line. ctr64 also creates and edits this file on the SD card; this is the starting point." />
+                    <TextBox Name="SettingsBox" AcceptsReturn="True" Height="150" FontFamily="Menlo,Consolas,monospace" AutomationProperties.Name="Game settings" />
+                    <Button Name="SettingsReset" Classes="ghost" HorizontalAlignment="Left" Content="Restore the recommended settings" />
+                  </StackPanel>
+                </Expander>
+              </StackPanel>
+            </StackPanel>
+          </Border>
+
+          <!-- 2 template -->
+          <Border Name="TemplateCard" Classes="card">
+            <StackPanel Spacing="12">
+              <StackPanel Orientation="Horizontal" Spacing="10">
+                <Border Classes="stepnum"><TextBlock Name="TemplateStep" Text="2" /></Border>
+                <TextBlock Name="TemplateTitle" Classes="h2" Text="GBA Virtual Console template" VerticalAlignment="Center" />
+              </StackPanel>
+              <TextBlock Name="TemplateHelp" Classes="sub" Text="Any GBA Virtual Console CIA with decrypted content, such as one you injected before. The app takes the console side of the title from it and never changes the file. Nothing from Nintendo is bundled with this app." />
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                <TextBox Name="TemplatePath" IsReadOnly="True" Classes="locked" PlaceholderText="Choose the template CIA" AutomationProperties.Name="Template CIA path" />
+                <Button Name="TemplateBrowse" Grid.Column="1" Classes="ghost browse">
+                  <StackPanel Orientation="Horizontal" Spacing="8"><Path Classes="icon muted" Data="{StaticResource IconFolder}" /><TextBlock Text="Browse" /></StackPanel>
+                </Button>
+              </Grid>
+              <StackPanel Orientation="Horizontal" Spacing="8"><Ellipse Name="TemplateDot" Classes="dot" /><TextBlock Name="TemplateStatus" Classes="sub" Text="No template chosen" /></StackPanel>
+            </StackPanel>
+          </Border>
+
+          <!-- 3 art -->
+          <Border Classes="card">
+            <StackPanel Spacing="12">
+              <StackPanel Orientation="Horizontal" Spacing="10">
+                <Border Classes="stepnum"><TextBlock Name="ArtStep" Text="3" /></Border>
+                <TextBlock Classes="h2" Text="Icon and banner" VerticalAlignment="Center" />
+              </StackPanel>
+              <UniformGrid Columns="2">
+                <RadioButton Name="StyleSimple" Classes="choice" GroupName="Style" IsChecked="True">
+                  <StackPanel Spacing="2"><TextBlock Classes="label" Text="Simple" /><TextBlock Classes="sub" Text="The app's own flat design" /></StackPanel>
+                </RadioButton>
+                <RadioButton Name="StyleVc" Classes="choice" Margin="0" GroupName="Style">
+                  <StackPanel Spacing="2"><TextBlock Classes="label" Text="Virtual Console" /><TextBlock Classes="sub" Text="3D banner and icon frame of a GBA Virtual Console template" /></StackPanel>
+                </RadioButton>
+              </UniformGrid>
+              <CheckBox Name="GreenFrame" IsChecked="True" Content="Green frame instead of the template's purple" />
+              <StackPanel Spacing="4">
+                <TextBlock Classes="label" Text="Picture (title screen or box art)" />
+                <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="8">
+                  <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center"><Ellipse Name="PictureDot" Classes="dot" /><TextBlock Name="PictureStatus" Classes="sub" Text="No picture: a placeholder is drawn" /></StackPanel>
+                  <Button Name="PictureBrowse" Grid.Column="1" Classes="ghost">
+                    <StackPanel Orientation="Horizontal" Spacing="8"><Path Classes="icon muted" Data="{StaticResource IconImage}" /><TextBlock Text="Choose" /></StackPanel>
+                  </Button>
+                  <Button Name="PictureDownload" Grid.Column="2" Classes="ghost" ToolTip.Tip="Looks the ROM's name up in the public libretro-thumbnails collection on GitHub">
+                    <StackPanel Orientation="Horizontal" Spacing="8"><Path Classes="icon muted" Data="{StaticResource IconDownload}" /><TextBlock Text="Download" /></StackPanel>
+                  </Button>
+                  <Button Name="PictureClear" Grid.Column="3" Classes="ghost" AutomationProperties.Name="Remove the picture"><Path Classes="icon muted" Data="{StaticResource IconClose}" /></Button>
+                </Grid>
+                <TextBlock Classes="sub" Text="Download sends the ROM's file name to raw.githubusercontent.com, only when you press it." />
+              </StackPanel>
+            </StackPanel>
+          </Border>
+
+          <!-- 4 output -->
+          <Border Classes="card">
+            <StackPanel Spacing="12">
+              <StackPanel Orientation="Horizontal" Spacing="10">
+                <Border Classes="stepnum"><TextBlock Name="OutStep" Text="4" /></Border>
+                <TextBlock Classes="h2" Text="Output" VerticalAlignment="Center" />
+              </StackPanel>
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                <TextBox Name="OutPath" PlaceholderText="Where to save the CIA" AutomationProperties.Name="Output CIA path" />
+                <Button Name="OutBrowse" Grid.Column="1" Classes="ghost browse">
+                  <StackPanel Orientation="Horizontal" Spacing="8"><Path Classes="icon muted" Data="{StaticResource IconFolder}" /><TextBlock Text="Browse" /></StackPanel>
+                </Button>
+              </Grid>
+              <TextBlock Name="OutError" Classes="sub bad" IsVisible="False" />
+            </StackPanel>
+          </Border>
+        </StackPanel>
+
+        <!-- right column: preview and build -->
+        <StackPanel Grid.Column="1" Spacing="16">
+          <Border Classes="card">
+            <StackPanel Spacing="12">
+              <TextBlock Classes="h2" Text="Preview" />
+              <Border Classes="preview" Padding="14" HorizontalAlignment="Center">
+                <StackPanel Spacing="6" HorizontalAlignment="Center">
+                  <Image Name="IconPreview" Width="96" Height="96" RenderOptions.BitmapInterpolationMode="None" AutomationProperties.Name="Icon preview" />
+                  <TextBlock Name="IconCaption" Classes="sub" HorizontalAlignment="Center" TextAlignment="Center" MaxWidth="200" />
+                </StackPanel>
+              </Border>
+              <Border Classes="preview" Padding="8">
+                <Image Name="BannerPreview" Stretch="Uniform" MaxHeight="220" AutomationProperties.Name="Banner preview" />
+              </Border>
+              <TextBlock Classes="sub" Text="The banner is shown flat here; on the console it is a 3D model with this picture on it." />
+            </StackPanel>
+          </Border>
+
+          <Border Classes="card">
+            <StackPanel Spacing="12">
+              <TextBlock Classes="h2" Text="Create the CIA" />
+              <Button Name="BuildButton" Classes="primary" IsEnabled="False">
+                <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center"><Path Classes="icon" Stroke="White" Data="{StaticResource IconPlay}" /><TextBlock Text="Create CIA" /></StackPanel>
+              </Button>
+              <TextBlock Name="BuildHint" Classes="sub" />
+              <ProgressBar Name="Busy" IsIndeterminate="True" IsVisible="False" />
+              <TextBlock Name="ResultText" Classes="label" TextWrapping="Wrap" />
+              <ItemsControl Name="NotesList" />
+              <TextBox Name="LogBox" IsReadOnly="True" AcceptsReturn="True" Height="110" FontSize="12" FontFamily="Menlo,Consolas,monospace" AutomationProperties.Name="Log" />
+              <Button Name="ShowButton" Classes="ghost" IsVisible="False" Content="Show the file" />
+              <TextBlock Classes="sub" Text="Copy the CIA to the 3DS (for example through FTP or the SD card) and install it with FBI. A console with custom firmware is required." />
+            </StackPanel>
+          </Border>
+        </StackPanel>
+      </Grid>
+    </ScrollViewer>
+  </Grid>
+</Window>

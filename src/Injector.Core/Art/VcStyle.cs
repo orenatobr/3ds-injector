@@ -52,6 +52,21 @@ public static class VcStyle
         return new Banner(model.Data, template.Sound);
     }
 
+    /// <summary>The banner's two pictures stacked (framed picture over the name plate), for the app's preview.</summary>
+    public static SKBitmap Preview(Banner banner)
+    {
+        var model = new Cgfx(banner.Cgfx);
+        var t = model.Textures();
+        var o = new SKBitmap(256, 192, SKColorType.Rgba8888, SKAlphaType.Unpremul);
+        using var c = new SKCanvas(o);
+        c.Clear(new SKColor(40, 44, 58));
+        using var pic = Pica.Decode(model.Data, t["COMMON1"].Offset, 128, 128, t["COMMON1"].Format);
+        using var plate = Pica.Decode(model.Data, t["COMMON2"].Offset, 256, 64, t["COMMON2"].Format);
+        c.DrawBitmap(pic, 64, 0);
+        c.DrawBitmap(plate, 0, 128);
+        return o;
+    }
+
     /// <summary>The 48x48 icon: the template's frame with the picture on its black square.</summary>
     public static SKBitmap Icon(byte[] templateSmdh, SKBitmap shot)
     {

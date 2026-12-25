@@ -19,7 +19,10 @@ foreach (var (name, t) in model.Textures())
 {
     if (t.Format is not (PicaFormat.Rgba8 or PicaFormat.La8 or PicaFormat.Rgba4)) continue;
     using var bmp = Pica.Decode(model.Data, t.Offset, t.Width, t.Height, t.Format);
-    File.WriteAllBytes(Path.Combine(args[2], name + ".png"), Images.Png(bmp));
+    var safe = new string(name.Where(char.IsAsciiLetterOrDigit).ToArray());
+    var target = Path.GetFullPath(Path.Combine(args[2], (safe.Length > 0 ? safe : "texture") + ".png"));
+    if (!target.StartsWith(Path.GetFullPath(args[2]) + Path.DirectorySeparatorChar)) continue;
+    File.WriteAllBytes(target, Images.Png(bmp));
 }
 using var icon = VcStyle.Icon(n.ExeFs.Get("icon"), shot);
 File.WriteAllBytes(Path.Combine(args[2], "icon.png"), Images.Png(icon));
