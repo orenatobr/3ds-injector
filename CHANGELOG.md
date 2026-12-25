@@ -5,6 +5,20 @@ project uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-25
+
+### Changed
+
+- The built-in icon style now draws the Virtual Console frame that GBA and N64 titles have on the HOME Menu (checked against CIAs
+  installed on a console), instead of the stripe and label design. The style is called "Built in" in the window, and the
+  3D banner choice "Virtual Console, 3D banner". With a saved GBA template that supports it, the 3D banner is chosen for you in
+  both modes.
+- The app now has the name of the repository, NewerSuperUltimateInjector: window title, header, About box, the macOS bundle
+  (`NewerSuperUltimateInjector.app`), the Windows exe, the release files (`NewerSuperUltimateInjector-macos-arm64.zip` and
+  `NewerSuperUltimateInjector-windows-x64.exe`) and the install scripts. The settings folder is named after it too, so the
+  template you chose in 1.0.0 has to be chosen once more. An older copy of the app in `/Applications` is not removed by the
+  install script: delete `ThreeDSInjector.app` by hand.
+
 ## [1.0.0] - 2026-12-25
 
 First release.

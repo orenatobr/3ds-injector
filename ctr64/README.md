@@ -1,6 +1,6 @@
-# ctr64 inside 3DS Injector
+# ctr64 inside NewerSuperUltimateInjector
 
-Every Nintendo 64 CIA that 3DS Injector makes carries a build of [ctr64](https://github.com/gl91306/ctr64) by gl91306, an N64
+Every Nintendo 64 CIA that NewerSuperUltimateInjector makes carries a build of [ctr64](https://github.com/gl91306/ctr64) by gl91306, an N64
 emulator for the 3DS built on Mupen64Plus-Next and GLideN64. ctr64 is licensed under the GNU GPL version 2, and so is this
 project. This folder holds what the GPL asks for: the source of the build that ships and the means to rebuild it.
 

@@ -59,7 +59,7 @@ jobs:
         run: bash packaging/macos.sh
       - name: Self tests of the packaged app
         run: |
-          app=dist/ThreeDSInjector.app/Contents/MacOS/ThreeDSInjector
+          app=dist/NewerSuperUltimateInjector.app/Contents/MacOS/NewerSuperUltimateInjector
           INJECTOR_SELFTEST=1 "$app" | tee engine.out
           grep -q "ALL OK" engine.out
           INJECTOR_UITEST=1 INJECTOR_DATA="$RUNNER_TEMP/data" "$app" | tee ui.out
@@ -72,9 +72,9 @@ jobs:
           wait_for 8765
           dest="$RUNNER_TEMP/Applications"; mkdir -p "$dest"
           INJECTOR_RELEASE_URL=http://127.0.0.1:8765 INJECTOR_APP_DIR="$dest" bash install.sh
-          test -x "$dest/ThreeDSInjector.app/Contents/MacOS/ThreeDSInjector"
-          mkdir "$RUNNER_TEMP/bad"; cp dist/ThreeDSInjector-macos-arm64.zip "$RUNNER_TEMP/bad/"
-          echo "0000000000000000000000000000000000000000000000000000000000000000  x" > "$RUNNER_TEMP/bad/ThreeDSInjector-macos-arm64.zip.sha256"
+          test -x "$dest/NewerSuperUltimateInjector.app/Contents/MacOS/NewerSuperUltimateInjector"
+          mkdir "$RUNNER_TEMP/bad"; cp dist/NewerSuperUltimateInjector-macos-arm64.zip "$RUNNER_TEMP/bad/"
+          echo "0000000000000000000000000000000000000000000000000000000000000000  x" > "$RUNNER_TEMP/bad/NewerSuperUltimateInjector-macos-arm64.zip.sha256"
           python3 -m http.server 8766 --bind 127.0.0.1 --directory "$RUNNER_TEMP/bad" >/dev/null 2>&1 &
           bad=$!
           wait_for 8766
@@ -84,8 +84,8 @@ jobs:
         with:
           name: macos-app
           path: |
-            dist/ThreeDSInjector-macos-arm64.zip
-            dist/ThreeDSInjector-macos-arm64.zip.sha256
+            dist/NewerSuperUltimateInjector-macos-arm64.zip
+            dist/NewerSuperUltimateInjector-macos-arm64.zip.sha256
 
   windows:
     needs: test
@@ -106,7 +106,7 @@ jobs:
       - name: Self tests of the exe
         shell: pwsh
         run: |
-          $exe = Join-Path $env:DIST 'ThreeDSInjector-windows-x64.exe'
+          $exe = Join-Path $env:DIST 'NewerSuperUltimateInjector-windows-x64.exe'
           function Run($var, $marker) {
               Set-Item "env:$var" '1'
               $out = Join-Path $env:RUNNER_TEMP "$var.out"; $err = Join-Path $env:RUNNER_TEMP "$var.err"
@@ -131,25 +131,25 @@ jobs:
           $server = Start-Process python -ArgumentList '-m', 'http.server', '8765', '--bind', '127.0.0.1', '--directory', $env:DIST -PassThru -WindowStyle Hidden
           try {
               Wait-Server 8765
-              $want = ((Get-Content (Join-Path $env:DIST 'ThreeDSInjector-windows-x64.exe.sha256') -TotalCount 1) -split '\s+')[0]
+              $want = ((Get-Content (Join-Path $env:DIST 'NewerSuperUltimateInjector-windows-x64.exe.sha256') -TotalCount 1) -split '\s+')[0]
               $env:INJECTOR_RELEASE_URL = 'http://127.0.0.1:8765'
 
               $env:INJECTOR_INSTALL_DIR = Join-Path $env:RUNNER_TEMP 'inst-ps1'
               & ./install.ps1
-              $installed = Join-Path $env:INJECTOR_INSTALL_DIR 'ThreeDSInjector.exe'
+              $installed = Join-Path $env:INJECTOR_INSTALL_DIR 'NewerSuperUltimateInjector.exe'
               if ((Get-FileHash -Algorithm SHA256 $installed).Hash -ne $want) { throw 'install.ps1 installed a different file' }
-              $lnk = Join-Path ([Environment]::GetFolderPath('Programs')) 'ThreeDSInjector.lnk'
+              $lnk = Join-Path ([Environment]::GetFolderPath('Programs')) 'NewerSuperUltimateInjector.lnk'
               if (-not (Test-Path $lnk)) { throw 'install.ps1 made no Start Menu shortcut' }
               Remove-Item $lnk
 
               $env:INJECTOR_INSTALL_DIR = Join-Path $env:RUNNER_TEMP 'inst-sh'
               bash ./install.sh
               if ($LASTEXITCODE -ne 0) { throw 'install.sh failed' }
-              if ((Get-FileHash -Algorithm SHA256 (Join-Path $env:INJECTOR_INSTALL_DIR 'ThreeDSInjector.exe')).Hash -ne $want) { throw 'install.sh installed a different file' }
+              if ((Get-FileHash -Algorithm SHA256 (Join-Path $env:INJECTOR_INSTALL_DIR 'NewerSuperUltimateInjector.exe')).Hash -ne $want) { throw 'install.sh installed a different file' }
 
               $bad = Join-Path $env:RUNNER_TEMP 'bad'; New-Item -ItemType Directory $bad | Out-Null
-              Copy-Item (Join-Path $env:DIST 'ThreeDSInjector-windows-x64.exe') $bad
-              Set-Content (Join-Path $bad 'ThreeDSInjector-windows-x64.exe.sha256') ('0' * 64 + '  x')
+              Copy-Item (Join-Path $env:DIST 'NewerSuperUltimateInjector-windows-x64.exe') $bad
+              Set-Content (Join-Path $bad 'NewerSuperUltimateInjector-windows-x64.exe.sha256') ('0' * 64 + '  x')
               $badServer = Start-Process python -ArgumentList '-m', 'http.server', '8766', '--bind', '127.0.0.1', '--directory', $bad -PassThru -WindowStyle Hidden
               try {
                   Wait-Server 8766
@@ -165,8 +165,8 @@ jobs:
         with:
           name: windows-exe
           path: |
-            ${{ env.DIST }}\ThreeDSInjector-windows-x64.exe
-            ${{ env.DIST }}\ThreeDSInjector-windows-x64.exe.sha256
+            ${{ env.DIST }}\NewerSuperUltimateInjector-windows-x64.exe
+            ${{ env.DIST }}\NewerSuperUltimateInjector-windows-x64.exe.sha256
 
   release:
     needs: [macos, windows]
@@ -194,10 +194,10 @@ jobs:
         uses: actions/attest-build-provenance@v2
         with:
           subject-path: |
-            dist/ThreeDSInjector-macos-arm64.zip
-            dist/ThreeDSInjector-windows-x64.exe
+            dist/NewerSuperUltimateInjector-macos-arm64.zip
+            dist/NewerSuperUltimateInjector-windows-x64.exe
       - name: Attach the builds to the release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag }}
-        run: gh release upload "$TAG" dist/ThreeDSInjector-macos-arm64.zip dist/ThreeDSInjector-macos-arm64.zip.sha256 dist/ThreeDSInjector-windows-x64.exe dist/ThreeDSInjector-windows-x64.exe.sha256 --clobber --repo "$GITHUB_REPOSITORY"
+        run: gh release upload "$TAG" dist/NewerSuperUltimateInjector-macos-arm64.zip dist/NewerSuperUltimateInjector-macos-arm64.zip.sha256 dist/NewerSuperUltimateInjector-windows-x64.exe dist/NewerSuperUltimateInjector-windows-x64.exe.sha256 --clobber --repo "$GITHUB_REPOSITORY"

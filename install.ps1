@@ -1,5 +1,5 @@
-# Installs the latest ThreeDSInjector release for the system it runs on:
-#   Windows (x64)  the .exe in %LOCALAPPDATA%\Programs\ThreeDSInjector, with a Start Menu shortcut
+# Installs the latest NewerSuperUltimateInjector release for the system it runs on:
+#   Windows (x64)  the .exe in %LOCALAPPDATA%\Programs\NewerSuperUltimateInjector, with a Start Menu shortcut
 #   macOS / Linux with PowerShell  hands over to install.sh (macOS, Apple silicon)
 #
 #   irm https://raw.githubusercontent.com/orenatobr/NewerSuperUltimateInjector/main/install.ps1 | iex
@@ -21,14 +21,14 @@ if (-not $onWindows) {
         if ($LASTEXITCODE -ne 0) { throw "install.sh failed ($LASTEXITCODE)" }
         return
     }
-    throw "Unsupported system. ThreeDSInjector has a macOS (Apple silicon) app and a Windows (x64) exe."
+    throw "Unsupported system. NewerSuperUltimateInjector has a macOS (Apple silicon) app and a Windows (x64) exe."
 }
 if ($env:PROCESSOR_ARCHITECTURE -notin @('AMD64', 'x86') -and $env:PROCESSOR_ARCHITEW6432 -ne 'AMD64') {
     throw "This release is for Windows x64; this is $($env:PROCESSOR_ARCHITECTURE)."
 }
 
-$exe = 'ThreeDSInjector-windows-x64.exe'
-$dest = if ($env:INJECTOR_INSTALL_DIR) { $env:INJECTOR_INSTALL_DIR } else { Join-Path $env:LOCALAPPDATA 'Programs\ThreeDSInjector' }
+$exe = 'NewerSuperUltimateInjector-windows-x64.exe'
+$dest = if ($env:INJECTOR_INSTALL_DIR) { $env:INJECTOR_INSTALL_DIR } else { Join-Path $env:LOCALAPPDATA 'Programs\NewerSuperUltimateInjector' }
 $tmp = Join-Path ([IO.Path]::GetTempPath()) ('injector-' + [Guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Force -Path $tmp | Out-Null
 try {
@@ -40,12 +40,12 @@ try {
     if ($got -ne $want) { throw "SHA-256 mismatch for $exe, aborting" }
 
     New-Item -ItemType Directory -Force -Path $dest | Out-Null
-    $target = Join-Path $dest 'ThreeDSInjector.exe'
+    $target = Join-Path $dest 'NewerSuperUltimateInjector.exe'
     try { Copy-Item -Force (Join-Path $tmp $exe) $target }
-    catch { throw "Could not replace the installed app: close ThreeDSInjector and run this again. ($($_.Exception.Message))" }
+    catch { throw "Could not replace the installed app: close NewerSuperUltimateInjector and run this again. ($($_.Exception.Message))" }
 
     if (-not $env:INJECTOR_NO_SHORTCUT) {
-        $lnk = Join-Path ([Environment]::GetFolderPath('Programs')) 'ThreeDSInjector.lnk'
+        $lnk = Join-Path ([Environment]::GetFolderPath('Programs')) 'NewerSuperUltimateInjector.lnk'
         $s = (New-Object -ComObject WScript.Shell).CreateShortcut($lnk)
         $s.TargetPath = $target
         $s.WorkingDirectory = $dest

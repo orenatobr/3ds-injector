@@ -18,7 +18,7 @@ public sealed class AppSettings
     public string Mode { get; set; } = "gba";
 
     private static string File_ => Path.Combine(
-        Environment.GetEnvironmentVariable("INJECTOR_DATA") ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "ThreeDSInjector"),
+        Environment.GetEnvironmentVariable("INJECTOR_DATA") ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "NewerSuperUltimateInjector"),
         "settings.json");
 
     /// <summary>Loads the settings; a missing or damaged file gives the defaults.</summary>

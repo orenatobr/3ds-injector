@@ -1,11 +1,11 @@
-# 3DS Injector
+# NewerSuperUltimateInjector
 
-_The repository is called NewerSuperUltimateInjector, after Asdolo's New Super Ultimate Injector, whose Virtual Console method it follows for GBA. It is an independent project with no code or files from that tool._
+_Named after Asdolo's New Super Ultimate Injector, whose Virtual Console method it follows for GBA. It is an independent project with no code or files from that tool._
 
 Turns Game Boy Advance and Nintendo 64 games into CIAs that install on a 3DS with custom firmware and start from the HOME
 Menu like any other title. There is a macOS app (Apple silicon) and a Windows exe (x64), with the same window.
 
-![3DS Injector, Game Boy Advance mode](docs/screenshots/gba.png)
+![NewerSuperUltimateInjector, Game Boy Advance mode](docs/screenshots/gba.png)
 
 - **Game Boy Advance** uses the Virtual Console method of [New Super Ultimate Injector](https://gamebrew.org/wiki/New_Super_Ultimate_Injector_3DS)
   (Asdolo): the ROM goes into a Virtual Console GBA title, so the 3DS runs it with its own GBA hardware mode. You give the app
@@ -46,8 +46,8 @@ blocked by Gatekeeper; the command above avoids that. You can also take the file
 | Save memory | GBA | Detected from the ROM (SRAM, EEPROM, Flash, clock). EEPROM games do not say if they have 8 or 64 KiB, so 8 KiB is assumed; if saving fails, choose 64 KiB. |
 | 178 MB memory mode | N64 | New 3DS only. ctr64 recommends it for 64 MiB games such as Conker's Bad Fur Day and Pokémon Stadium 2. Checked for you when the ROM is 64 MiB. |
 | Game settings | N64 | `settings.txt` of the game: filter, frame skip, button map and the rest. ctr64 also edits it from its own menu on the console. |
-| Simple style | both | The app's flat banner and icon. Needs nothing. |
-| Virtual Console style | both | The 3D banner and the icon frame of your GBA template, with the game's picture and name plate. Optional green frame. |
+| Built in | both | The Virtual Console icon frame (the same bevel GBA and N64 titles have on the HOME Menu) with the game's picture, and a flat banner. Needs nothing. |
+| Virtual Console, 3D banner | both | The 3D banner and sound of your GBA template, with the game's picture and name plate, and the template's own icon frame. Optional green frame. Chosen for you when a saved template supports it. |
 | Picture | both | A title screen or box art in PNG or JPEG. **Download** looks the ROM's file name up in [libretro-thumbnails](https://github.com/libretro-thumbnails) on GitHub, only when you press it. |
 
 N64 ROMs can be `.z64`, `.v64` or `.n64`. The 31 games the author had already installed keep their old title IDs, names and
@@ -86,8 +86,8 @@ You need the .NET 10 SDK.
     dotnet test                       # 69 tests; the ones that need real CIAs skip themselves
     INJECTOR_SELFTEST=1 dotnet run --project src/Injector.App                      # engine, ends with ALL OK
     INJECTOR_UITEST=1 dotnet run --project src/Injector.App                        # window, headless, ends with ALL PASS
-    bash packaging/macos.sh           # dist/ThreeDSInjector-macos-arm64.zip (on a Mac)
-    bash packaging/windows.sh         # dist/ThreeDSInjector-windows-x64.exe
+    bash packaging/macos.sh           # dist/NewerSuperUltimateInjector-macos-arm64.zip (on a Mac)
+    bash packaging/windows.sh         # dist/NewerSuperUltimateInjector-windows-x64.exe
 
 `INJECTOR_SCREENSHOTS=folder` makes the UI test save pictures of the window.
 
@@ -102,7 +102,7 @@ template you choose is read only and never uploaded. The only network request is
 - gl91306, for ctr64, and the authors of Mupen64Plus-Next and GLideN64 beneath it.
 - 3DSGuy, for makerom and the documentation of the CIA formats, and the 3dbrew wiki.
 - TeconMoon and piratesephiroth, for the injector this window is modelled on.
-- Steveice10 and carstene1ns, for bannertool, whose plain banner model the Simple style uses (see [NOTICE.md](NOTICE.md)).
+- Steveice10 and carstene1ns, for bannertool, whose plain banner model the built-in style uses (see [NOTICE.md](NOTICE.md)).
 - Avalonia and SkiaSharp.
 
 ## License

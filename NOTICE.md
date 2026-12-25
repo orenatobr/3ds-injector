@@ -1,11 +1,11 @@
 # Third party notices
 
-3DS Injector is free software under the GNU GPL version 2 (see [LICENSE](LICENSE)). It includes or uses the following.
+NewerSuperUltimateInjector is free software under the GNU GPL version 2 (see [LICENSE](LICENSE)). It includes or uses the following.
 
 ## In the app
 
 - **Banner model** (`src/Injector.Core/Assets/banner-model.cgfx`): the plain banner model of [bannertool](https://github.com/carstene1ns/3ds-bannertool)
-  (a maintained copy of Steveice10's tool), used for the "Simple" style. MIT license:
+  (a maintained copy of Steveice10's tool), used for the built-in style. MIT license:
 
   > Copyright (C) 2015-2017 Steveice10
   > Copyright (C) 2024-2026 carstene1ns

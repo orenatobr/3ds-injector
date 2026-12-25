@@ -123,6 +123,7 @@ public sealed partial class MainWindow : Window
         TemplateTitle.Text = gba ? "GBA Virtual Console template" : "GBA Virtual Console template (only for the Virtual Console style)";
         RomBrowseText.Text = "Browse";
         SaveHint.Text = "";
+        if (_templateOk && _templateVc) StyleVc.IsChecked = true; else StyleSimple.IsChecked = true;
         _loading = false;
         ApplyId();
         AfterEdit();
@@ -370,7 +371,7 @@ public sealed partial class MainWindow : Window
 
     /// <summary>A GBA job needs a template for its base icon; before one is chosen, the preview shows the simple style on the built-in base.</summary>
     private static Injection.ArtSet MakeArtOrFallback(Injection.ArtInputs a) =>
-        Injection.MakeArt(a.System == GameSystem.Gba && a.TemplatePath is null ? new Injection.ArtInputs { System = GameSystem.N64, Title = a.Title, Style = ArtStyle.Simple, Picture = a.Picture, Label = null, Publisher = "Game Boy Advance" } : a);
+        Injection.MakeArt(a.System == GameSystem.Gba && a.TemplatePath is null ? new Injection.ArtInputs { System = GameSystem.N64, Title = a.Title, Style = ArtStyle.Simple, Picture = a.Picture, Publisher = "Game Boy Advance" } : a);
 
     // ---- build ---------------------------------------------------------------------------------------------------
 

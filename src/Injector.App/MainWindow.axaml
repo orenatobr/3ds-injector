@@ -1,6 +1,6 @@
 <Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:Class="Injector.App.MainWindow" Width="1060" Height="800" MinWidth="960" MinHeight="680"
-        Title="3DS Injector" FontSize="13" Icon="avares://ThreeDSInjector/Assets/app.png">
+        Title="NewerSuperUltimateInjector" FontSize="13" Icon="avares://NewerSuperUltimateInjector/Assets/app.png">
   <Grid RowDefinitions="Auto,*">
 
     <!-- header band: brand, system tiles, about -->
@@ -17,7 +17,7 @@
             <Path Classes="icon" Stroke="White" Width="22" Height="22" Data="{StaticResource IconBox}" />
           </Border>
           <StackPanel Grid.Column="1" Margin="14,0,0,0" VerticalAlignment="Center" Spacing="1">
-            <TextBlock Classes="h1" Text="3DS Injector" />
+            <TextBlock Classes="h1" Text="NewerSuperUltimateInjector" />
             <TextBlock Name="VersionText" Classes="sub" Text="Game Boy Advance and Nintendo 64 games as installable 3DS titles" />
           </StackPanel>
           <Button Name="AboutButton" Grid.Column="2" Classes="ghost" VerticalAlignment="Center" AutomationProperties.Name="About and credits">
@@ -132,10 +132,10 @@
               </StackPanel>
               <UniformGrid Columns="2">
                 <RadioButton Name="StyleSimple" Classes="choice" GroupName="Style" IsChecked="True">
-                  <StackPanel Spacing="2"><TextBlock Classes="label" Text="Simple" /><TextBlock Classes="sub" Text="The app's own flat design" /></StackPanel>
+                  <StackPanel Spacing="2"><TextBlock Classes="label" Text="Built in" /><TextBlock Classes="sub" Text="Virtual Console icon frame, flat banner. Needs nothing." /></StackPanel>
                 </RadioButton>
                 <RadioButton Name="StyleVc" Classes="choice" Margin="0" GroupName="Style">
-                  <StackPanel Spacing="2"><TextBlock Classes="label" Text="Virtual Console" /><TextBlock Classes="sub" Text="3D banner and icon frame of a GBA Virtual Console template" /></StackPanel>
+                  <StackPanel Spacing="2"><TextBlock Classes="label" Text="Virtual Console, 3D banner" /><TextBlock Classes="sub" Text="The 3D banner and sound of your GBA template" /></StackPanel>
                 </RadioButton>
               </UniformGrid>
               <CheckBox Name="GreenFrame" IsChecked="True" Content="Green frame instead of the template's purple" />
