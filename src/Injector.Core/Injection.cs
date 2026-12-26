@@ -40,8 +40,6 @@ public sealed class N64Request
     public required string Title { get; init; }
     /// <summary>Unique title ID (20 bits); <c>null</c> derives one from the ROM.</summary>
     public uint? UniqueId { get; init; }
-    /// <summary>Use the 178 MB application memory mode.</summary>
-    public bool BigMemory { get; init; }
     /// <summary>Per-game settings; <c>null</c> uses the recommended ones.</summary>
     public string? Settings { get; init; }
     /// <summary>Title screen or box art; <c>null</c> draws a placeholder.</summary>
@@ -181,7 +179,7 @@ public static class Injection
         var cia = N64Injector.Inject(rom, new N64Options
         {
             UniqueId = id, Title = r.Title, RomName = Path.GetFileNameWithoutExtension(r.RomPath),
-            BigMemory = r.BigMemory, Settings = r.Settings, Smdh = art.Smdh, Banner = art.Banner,
+            BigMemory = true, Settings = r.Settings, Smdh = art.Smdh, Banner = art.Banner,
         });
         return Write(r.OutputPath, r.RomPath, cia, id, [], log);
     }

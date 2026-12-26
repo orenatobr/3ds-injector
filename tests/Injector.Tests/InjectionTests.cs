@@ -68,7 +68,7 @@ public class InjectionTests
     {
         using var d = new TempDir();
         var rom = d.File("Some Game (USA).z64", Fixtures.N64Rom(0x10000));
-        var r = Injection.RunN64(new N64Request { RomPath = rom, OutputPath = d.File("n.cia"), Title = "Some Game", BigMemory = true });
+        var r = Injection.RunN64(new N64Request { RomPath = rom, OutputPath = d.File("n.cia"), Title = "Some Game" });
         Assert.InRange(r.UniqueId, Injection.N64IdFirst, Injection.N64IdLast);
         Assert.Empty(r.Notes);
         var cia = Cia.Parse(File.ReadAllBytes(r.Path));
