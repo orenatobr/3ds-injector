@@ -13,4 +13,7 @@
   <ItemGroup>
     <EmbeddedResource Include="Assets/*" LogicalName="%(Filename)%(Extension)" />
   </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Injector.Tests" />
+  </ItemGroup>
 </Project>

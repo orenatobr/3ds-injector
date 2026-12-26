@@ -65,6 +65,9 @@ public static class CartridgeBanner
 
         public List<byte> Indices { get; } = [];
 
+        /// <summary>Number of indices that belong to the cartridge; the ones after it are the name plate (its own sub mesh and bone).</summary>
+        public int PlateStart { get; set; }
+
         /// <summary>Adds a convex polygon (counter-clockwise seen from where <paramref name="facing"/> points) as a fan.</summary>
         public void Polygon(IReadOnlyList<Vertex> corners, Vector3 facing)
         {
@@ -187,6 +190,7 @@ public static class CartridgeBanner
             At(new Vector2(r.X, r.Y), z, (float)LabelWidthOf(kind) / AtlasWidth, 1),
             At(new Vector2(l.X, r.Y), z, 0, 1),
         ], Vector3.UnitZ);
+        mesh.PlateStart = mesh.Indices.Count;
         AddPlate(mesh, plateWidth, plateHeight, -ModelHeight / 2 + plateHeight / 2);
         return mesh;
     }
@@ -194,8 +198,8 @@ public static class CartridgeBanner
     private const float PlateWidthShare = 0.95f;
 
     /// <summary>
-    /// The name plate: a thin slab under the cartridge. It is part of the same mesh, so it turns with the cartridge; its back shows
-    /// the plate too, the right way round, so the name can be read all through the turn.
+    /// The name plate: one face under the cartridge, looking at the camera. It has its own sub mesh bound to its own bone, which
+    /// the animation never moves, so it stays still while the cartridge turns.
     /// </summary>
     private static void AddPlate(Mesh mesh, float width, float height, float centerY)
     {
@@ -203,12 +207,6 @@ public static class CartridgeBanner
         float u0 = 1f / AtlasWidth, u1 = 1 - 1f / AtlasWidth;
         float vBottom = 1 - (PlateTop + PlateHeight - 1f) / AtlasHeight, vTop = 1 - (PlateTop + 1f) / AtlasHeight;
         mesh.Polygon([new(-x, y0, z, u0, vBottom), new(x, y0, z, u1, vBottom), new(x, y1, z, u1, vTop), new(-x, y1, z, u0, vTop)], Vector3.UnitZ);
-        mesh.Polygon([new(x, y0, -z, u0, vBottom), new(-x, y0, -z, u1, vBottom), new(-x, y1, -z, u1, vTop), new(x, y1, -z, u0, vTop)], -Vector3.UnitZ);
-        var (us, vs) = (CellU(), CellV(CellSide, 0.5f));
-        mesh.Polygon([new(-x, y0, z, us, vs), new(x, y0, z, us, vs), new(x, y0, -z, us, vs), new(-x, y0, -z, us, vs)], -Vector3.UnitY);
-        mesh.Polygon([new(-x, y1, z, us, vs), new(x, y1, z, us, vs), new(x, y1, -z, us, vs), new(-x, y1, -z, us, vs)], Vector3.UnitY);
-        mesh.Polygon([new(-x, y0, z, us, vs), new(-x, y1, z, us, vs), new(-x, y1, -z, us, vs), new(-x, y0, -z, us, vs)], -Vector3.UnitX);
-        mesh.Polygon([new(x, y0, z, us, vs), new(x, y1, z, us, vs), new(x, y1, -z, us, vs), new(x, y0, -z, us, vs)], Vector3.UnitX);
     }
 
     private static void Quad(Mesh mesh, Vector2 center, Vector2 half, float z, Func<Vector2, float, float, float, Vertex> at, float u, float v) =>
@@ -263,6 +261,11 @@ public static class CartridgeBanner
     private const int BoxCenter = 0xD98, BoxSize = 0xDC8;
     private const int RawBase = 0x1500;
 
+    // The skeleton (its bone count, the pointer to the bone dictionary, the bone) and the shape (its sub mesh count and list, the sub
+    // mesh and its face descriptor) of the plain model: the plate adds a second bone and a second sub mesh bound to it.
+    private const int SkeletonBoneCount = 0xEEC, SkeletonBoneDictionary = 0xEF0, BoneObject = 0xF2C, BoneObjectSize = 0xE0;
+    private const int ShapeSubMeshCount = 0xD74, ShapeSubMeshes = 0xD78, SubMeshObject = 0xDD4, FaceDescriptor = 0xE08, FaceDescriptorSize = 0x2C;
+
     private static byte[] Assemble(byte[] plain, Mesh mesh, byte[] texels)
     {
         Expect(plain, 0, 0x58464743); // "CGFX"
@@ -275,20 +278,29 @@ public static class CartridgeBanner
         if (mesh.Vertices.Count > 255) throw new InjectorException("The cartridge has too many vertices.");
         if (Ptr(plain, TexturePointer) != OldTexture || Ptr(plain, IndexPointer) != RawBase) throw new InjectorException("The base banner model is not the expected one.");
 
-        var block = AnimationBlock(out var dictionaryAt);
-        var shift = block.Length;
+        Expect(plain, SkeletonBoneCount, 1);
+        Expect(plain, ShapeSubMeshCount, 1);
+        Expect(plain, FaceDescriptor, 0x1401);
+        var animation = AnimationBlock(out var dictionaryAt);
+        var plateBase = DataEnd + animation.Length;
+        var plateBlock = PlateBlock(plain, plateBase, out var descriptorAt, out var boneDictionaryAt, out var subMeshesAt);
+        var shift = animation.Length + plateBlock.Length;
         var imag = DataEnd + shift;
 
-        // Raw data: indices, vertices, texture (texels on a 0x80 boundary like the original).
+        // Raw data: the indices of the cartridge and of the plate, the vertices, the texture (texels on a 0x80 boundary like the original).
+        int cartridgeIndices = mesh.PlateStart, plateIndices = mesh.Indices.Count - mesh.PlateStart;
         var indexAt = imag + 8;
-        var vertexAt = Align(indexAt + mesh.Indices.Count, 8);
+        var plateIndexAt = Align(indexAt + cartridgeIndices, 4);
+        var vertexAt = Align(plateIndexAt + plateIndices, 8);
         var textureAt = Align(vertexAt + mesh.Vertices.Count * 20, 0x80);
         var o = new byte[textureAt + texels.Length];
         plain.AsSpan(0, DataEnd).CopyTo(o);
-        block.CopyTo(o, DataEnd);
+        animation.CopyTo(o, DataEnd);
+        plateBlock.CopyTo(o, plateBase);
         Bin.Put32(o, imag, 0x47414D49);
         Bin.Put32(o, imag + 4, (uint)(o.Length - imag));
-        mesh.Indices.CopyTo(o, indexAt);
+        mesh.Indices.CopyTo(0, o, indexAt, cartridgeIndices);
+        mesh.Indices.CopyTo(cartridgeIndices, o, plateIndexAt, plateIndices);
         for (var i = 0; i < mesh.Vertices.Count; i++)
         {
             var v = mesh.Vertices[i];
@@ -303,8 +315,15 @@ public static class CartridgeBanner
         Bin.Put32(o, SkeletalAnimations, 1);
         Bin.Put32(o, SkeletalAnimations + 4, (uint)(DataEnd + dictionaryAt - (SkeletalAnimations + 4)));
         Bin.Put32(o, BoneBillboard, 0);
-        Bin.Put32(o, IndexCount, (uint)mesh.Indices.Count);
+        Bin.Put32(o, IndexCount, (uint)cartridgeIndices);
         Bin.Put32(o, IndexPointer, (uint)(indexAt - IndexPointer));
+        var plateDescriptor = plateBase + descriptorAt;
+        Bin.Put32(o, plateDescriptor + 8, (uint)plateIndices);
+        Bin.Put32(o, plateDescriptor + 0xC, (uint)(plateIndexAt - (plateDescriptor + 0xC)));
+        Bin.Put32(o, SkeletonBoneCount, 2);
+        Bin.Put32(o, SkeletonBoneDictionary, (uint)(plateBase + boneDictionaryAt - SkeletonBoneDictionary));
+        Bin.Put32(o, ShapeSubMeshCount, 2);
+        Bin.Put32(o, ShapeSubMeshes, (uint)(plateBase + subMeshesAt - ShapeSubMeshes));
         Bin.Put32(o, VertexBytes, (uint)(mesh.Vertices.Count * 20));
         Bin.Put32(o, VertexPointer, (uint)(vertexAt - VertexPointer));
         Bin.Put32(o, TexturePointer, (uint)(textureAt - TexturePointer));
@@ -385,8 +404,8 @@ public static class CartridgeBanner
         U(animation + 0x18, 1);
         P(animation + 0x1C, elemDict);
 
-        Dictionary(b, animDict, nameAt, animName.Length, animation);
-        Dictionary(b, elemDict, boneAt, boneName.Length, element);
+        Dictionary(b, animDict, (animName, nameAt, animation));
+        Dictionary(b, elemDict, (boneName, boneAt, element));
 
         U(element, 0x03EF0000); // only the rotation about Y exists
         P(element + 4, boneAt);
@@ -414,19 +433,105 @@ public static class CartridgeBanner
         return b;
     }
 
-    /// <summary>A dictionary with one entry: header, root node, the node of the name.</summary>
-    private static void Dictionary(byte[] b, int at, int name, int nameLength, int obj)
+    /// <summary>
+    /// A CGFX dictionary: the header, a root node and one node per entry, forming a Patricia tree over the bits of the names (bit
+    /// <c>n</c> is bit <c>n % 8</c> of character <c>n / 8</c>, characters past the end count as zero). Nodes get the order of the
+    /// entries; the tree is built the way the console's own tools build it (checked against dictionaries of real banner models).
+    /// </summary>
+    /// <param name="b">The bytes to write into.</param>
+    /// <param name="at">Where the dictionary starts.</param>
+    /// <param name="entries">Name, where the name text is, and where the object is (all in the coordinates of <paramref name="b"/>).</param>
+    internal static void Dictionary(byte[] b, int at, params (string Name, int NameAt, int ObjAt)[] entries)
     {
+        var n = entries.Length;
+        var reference = new int[n + 1];
+        var left = new ushort[n + 1];
+        var right = new ushort[n + 1];
+        reference[0] = -1;
+        static int Bit(string key, int bit) => bit >> 3 < key.Length ? (key[bit >> 3] >> (bit & 7)) & 1 : 0;
+        // forward edges go to a smaller reference bit (and never to the root); the others lead back to a node already seen
+        bool Forward(int parent, int child) => child != 0 && (parent == 0 || reference[child] < reference[parent]);
+        int Child(int node, string key) => Bit(key, reference[node]) == 1 ? right[node] : left[node];
+
+        for (var i = 1; i <= n; i++)
+        {
+            var key = entries[i - 1].Name;
+            int parent = 0, child = left[0];
+            while (Forward(parent, child)) { parent = child; child = Child(parent, key); }
+            var other = child == 0 ? "" : entries[child - 1].Name;
+            var bit = Math.Max(key.Length, other.Length) * 8 - 1;
+            while (bit >= 0 && Bit(key, bit) == Bit(other, bit)) bit--;
+            if (bit < 0) throw new InjectorException("A dictionary cannot hold the same name twice.");
+
+            parent = 0; child = left[0];
+            while (Forward(parent, child) && reference[child] > bit) { parent = child; child = Child(parent, key); }
+            reference[i] = bit;
+            if (Bit(key, bit) == 1) { right[i] = (ushort)i; left[i] = (ushort)child; } else { left[i] = (ushort)i; right[i] = (ushort)child; }
+            if (parent == 0) left[0] = (ushort)i;
+            else if (Bit(key, reference[parent]) == 1) right[parent] = (ushort)i;
+            else left[parent] = (ushort)i;
+        }
+
         Bin.Put32(b, at, Dict);
-        Bin.Put32(b, at + 4, 0x2C);
-        Bin.Put32(b, at + 8, 1);
-        Bin.Put32(b, at + 0xC, 0xFFFFFFFF);
-        Bin.Put32(b, at + 0x10, 1);
-        // The reference bit of a single name: the highest set bit of its last character, counted from the first character.
-        var last = (uint)b[name + nameLength - 1];
-        Bin.Put32(b, at + 0x1C, (uint)((nameLength - 1) * 8 + 31 - System.Numerics.BitOperations.LeadingZeroCount(last)));
-        Bin.Put32(b, at + 0x20, 0x00010000);
-        Bin.Put32(b, at + 0x24, (uint)(name - (at + 0x24)));
-        Bin.Put32(b, at + 0x28, (uint)(obj - (at + 0x28)));
+        Bin.Put32(b, at + 4, (uint)(0xC + 16 * (n + 1)));
+        Bin.Put32(b, at + 8, (uint)n);
+        for (var i = 0; i <= n; i++)
+        {
+            var node = at + 0xC + 16 * i;
+            Bin.Put32(b, node, (uint)reference[i]);
+            Bin.Put32(b, node + 4, left[i] | (uint)right[i] << 16);
+            if (i == 0) continue;
+            Bin.Put32(b, node + 8, (uint)(entries[i - 1].NameAt - (node + 8)));
+            Bin.Put32(b, node + 12, (uint)(entries[i - 1].ObjAt - (node + 12)));
+        }
+    }
+
+    /// <summary>
+    /// What the name plate needs in the model: a second bone that nothing animates (a copy of the first, called "plate"), the
+    /// dictionary of the two bones, a second sub mesh bound to that bone with its face descriptor (a copy of the first one, whose
+    /// index count and pointer the caller sets), and the list of the two sub meshes. Pointers to what the plain model already has
+    /// are written relative to where this block will be. The size is a multiple of 0x80, like the animation block.
+    /// </summary>
+    /// <param name="plain">The plain model.</param>
+    /// <param name="baseAt">Offset of the block in the finished file.</param>
+    /// <param name="descriptorAt">Offset, inside the block, of the face descriptor of the plate.</param>
+    /// <param name="boneDictionaryAt">Offset, inside the block, of the dictionary of the bones.</param>
+    /// <param name="subMeshesAt">Offset, inside the block, of the list of the sub meshes.</param>
+    private static byte[] PlateBlock(byte[] plain, int baseAt, out int descriptorAt, out int boneDictionaryAt, out int subMeshesAt)
+    {
+        const int names = 0x00, bone = 0x10, boneDictionary = 0xF0, subMeshes = 0x130, subMesh = 0x138, boneIndices = 0x14C;
+        const int faces = 0x150, face = 0x154, descriptors = 0x164, spare = 0x168, descriptor = 0x16C;
+        var b = new byte[Align(descriptor + FaceDescriptorSize, 0x80)];
+        void U(int at, uint v) => Bin.Put32(b, at, v);
+        void P(int slot, int target) => U(slot, (uint)(target - slot));
+        int Outside(int absolute) => absolute - baseAt;
+
+        System.Text.Encoding.ASCII.GetBytes("banner").CopyTo(b, names);
+        System.Text.Encoding.ASCII.GetBytes("plate").CopyTo(b, names + 8);
+
+        plain.AsSpan(BoneObject, BoneObjectSize).CopyTo(b.AsSpan(bone));
+        P(bone, names + 8);     // the name
+        U(bone + 8, 1);          // the index of the bone
+        U(bone + 0xD4, 0);       // no billboard
+        Dictionary(b, boneDictionary, ("banner", names, Outside(BoneObject)), ("plate", names + 8, bone));
+
+        P(subMeshes, Outside(SubMeshObject));
+        P(subMeshes + 4, subMesh);
+        U(subMesh, 1);
+        P(subMesh + 4, boneIndices);
+        U(subMesh + 8, Bin.U32(plain, SubMeshObject + 8));
+        U(subMesh + 0xC, 1);
+        P(subMesh + 0x10, faces);
+        U(boneIndices, 1);       // the plate is placed by bone 1
+        P(faces, face);
+        U(face, 1);
+        P(face + 4, descriptors);
+        U(face + 8, 1);
+        P(face + 0xC, spare);
+        P(descriptors, descriptor);
+        plain.AsSpan(FaceDescriptor, FaceDescriptorSize).CopyTo(b.AsSpan(descriptor));
+
+        (descriptorAt, boneDictionaryAt, subMeshesAt) = (descriptor, boneDictionary, subMeshes);
+        return b;
     }
 }

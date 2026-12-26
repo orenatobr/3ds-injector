@@ -5,6 +5,21 @@ project uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.7.1] - 2026-12-26
+
+### Fixed
+
+- **The name plate under the 3D cartridge no longer turns with it.** In 1.7.0 the plate was part of the same sub mesh, so it spun
+  with the cartridge. It is now its own sub mesh bound to its own bone ("plate"), which the animation never moves: the cartridge
+  rests, turns once around and rests again, and the plate stays where it is, facing the front. The plate is a single face now (it
+  no longer has a back).
+
+### Changed
+
+- The model has two bones and two sub meshes; its dictionaries are written by a generic builder of the console's tree (the same
+  nodes as the dictionaries of real banner models, which the tests compare).
+- The images of the README show the 3D cartridge with the still plate, and the window of both modes.
+
 ## [1.7.0] - 2026-12-26
 
 ### Added

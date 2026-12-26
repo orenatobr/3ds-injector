@@ -7,6 +7,8 @@ Menu like any other title. There is a macOS app (Apple silicon) and a Windows ex
 
 ![NewerSuperUltimateInjector, Game Boy Advance mode](docs/screenshots/gba.png)
 
+![NewerSuperUltimateInjector, Nintendo 64 mode](docs/screenshots/n64.png)
+
 - **Game Boy Advance** uses the Virtual Console method of [New Super Ultimate Injector](https://gamebrew.org/wiki/New_Super_Ultimate_Injector_3DS)
   (Asdolo): the ROM goes into a Virtual Console GBA title, so the 3DS runs it with its own GBA hardware mode.
 - **Nintendo 64** makes one CIA per game that runs on [ctr64](https://github.com/gl91306/ctr64) (Mupen64Plus-Next and GLideN64
@@ -50,7 +52,7 @@ blocked by Gatekeeper; the command above avoids that. You can also take the file
 | Year | both | Written on the banner plate ("Released: 1998"). Filled in for the games the author already had. |
 | Picture | both | A title screen or box art in PNG or JPEG; without one a placeholder is drawn. **Download** looks the ROM's file name up in [libretro-thumbnails](https://github.com/libretro-thumbnails) on GitHub, only when you press it. |
 | Cartridge labels folder | both | A folder of your own pictures (for example a pack of cartridge labels) named like the ROMs. When the ROM is chosen, the picture with the same name is taken for you; a picture you chose by hand is never replaced. Names are compared ignoring case, region tags and punctuation. Subfolders up to three levels deep are searched. |
-| 3D cartridge banner | both | **On by default.** The banner is a cartridge (a GBA or an N64 one) with the picture on its label and, under it, a plate with the console, the name and the year. It rests facing you for five seconds, then turns once around (plate included), and repeats. The preview plays exactly that. **Download** then looks for the box art first and crops it to the shape of the label. The icon keeps the Virtual Console frame. Untick it for a flat banner in the Virtual Console style (purple frame for GBA, green for N64). See below. |
+| 3D cartridge banner | both | **On by default.** The banner is a cartridge (a GBA or an N64 one) with the picture on its label and, under it, a plate with the console, the name and the year. It rests facing you for five seconds, then turns once around, and repeats; the plate stays where it is. The preview plays exactly that. **Download** then looks for the box art first and crops it to the shape of the label. The icon keeps the Virtual Console frame. Untick it for a flat banner in the Virtual Console style (purple frame for GBA, green for N64). See below. |
 
 ### The 3D cartridge banner
 
@@ -61,7 +63,7 @@ taller than wide on an N64 one).
 
 The cartridge is drawn by the app. The model of a cartridge in the HOME Menu belongs to Nintendo and is not used: the geometry,
 the texture and the turning animation are written by this app into the plain banner model of bannertool (MIT), so nothing of
-Nintendo's is in it. The name plate is drawn by the app too, on the same texture. The sound is the app's own jingle.
+Nintendo's is in it. The name plate is drawn by the app too, on the same texture; it is its own part of the model, on its own bone, so it stays still while the cartridge turns. The sound is the app's own jingle.
 
 ![A GBA and an N64 cartridge at rest, turning and back](docs/screenshots/cartridge.png)
 
