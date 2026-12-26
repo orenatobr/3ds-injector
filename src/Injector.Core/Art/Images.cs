@@ -49,7 +49,7 @@ public static class Images
         int cw = src.Width, ch = src.Height;
         if ((double)cw / ch > want) cw = (int)Math.Round(ch * want); else ch = (int)Math.Round(cw / want);
         var left = (src.Width - cw) / 2;
-        var top = (int)Math.Round((src.Height - ch) * Math.Clamp(focusY, 0, 1));
+        var top = (int)((src.Height - ch) * Math.Clamp(focusY, 0, 1));   // truncates, so the centred crop is the one it always was
         var crop = new SKRectI(left, top, left + cw, top + ch);
         using var part = new SKBitmap(cw, ch, SKColorType.Rgba8888, SKAlphaType.Unpremul);
         src.ExtractSubset(part, crop);
