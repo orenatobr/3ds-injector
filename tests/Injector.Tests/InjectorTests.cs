@@ -143,13 +143,18 @@ public class N64InjectorTests
     }
 
     [Fact]
-    public void The_template_carries_the_console_build_and_no_game_art()
+    public void The_template_carries_the_shipped_ctr64_build_and_no_game_art()
     {
         var n = Ncch.Parse(Cia.Parse(N64Injector.BuiltInTemplate()).Content);
-        Assert.Equal("7d81631346efa1b6cca59797e0674913dc82ad481b83232138c0d52ed9b62a10",
+        Assert.Equal("529b2e655cb9e668be772a6703447d01d3aa45f145540ba3181a3a5817ad82b6",
             Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(n.ExeFs.Get(".code"))));
         Assert.Equal("cadbec80b23f82aa98c7fe6de9c28186555e78b1b3045cf53b5f20f9ec44e490",
             Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(n.ExeFs.Get("icon"))));
+        Assert.Equal("62a5a1f9091aefb46b52e31fbeca2fdba9a99fe2473237e21e35b8d2e5659dff",
+            Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(n.ExeFs.Get("logo"))));
+        Assert.Equal(2, n.ExHeader[0x20D] & 0xF);                 // 178 MB, as in the console-tested CIAs
+        Assert.Equal(0, n.ExHeader[0x24F] & 1);                   // the "NotUseRomFS" bit stays clear: the game lives in the RomFS
+        Assert.Equal(new byte[] { 3, 0, 5 }, n.Header[0x18D..0x190]);  // content type executable + data, the RomFS is mounted
     }
 
     [Fact]
@@ -218,6 +223,20 @@ public class N64InjectorTests
         var settings = Encoding.UTF8.GetString(files.Single(f => f.Path == "settings.txt").Data);
         Assert.Contains("frameskip=0\n", settings);
         Assert.DoesNotContain("frameskip=4", settings);
+    }
+
+    [Theory]
+    [InlineData(0x03571182892FD06DUL, true)]   // Pokemon Stadium 2
+    [InlineData(0x41F2B98FB458B466UL, true)]   // Perfect Dark
+    [InlineData(0x1122334455667788UL, false)]  // the ordinary synthetic ROM
+    public void Only_Stadium2_and_Perfect_Dark_carry_the_nocrop_marker(ulong crc, bool marked)
+    {
+        var rom = Fixtures.N64Rom();
+        Bin.Put64Be(rom, 0x10, crc);
+        var files = RomFsBuilder.Read(Ncch.Parse(Cia.Parse(N64Injector.Inject(rom, Opts())).Content).RomFs);
+        var mark = files.Where(f => f.Path == "nocrop").ToArray();
+        Assert.Equal(marked, mark.Length == 1);
+        if (marked) Assert.Equal("1\n", Encoding.UTF8.GetString(mark[0].Data));
     }
 
     [Fact]

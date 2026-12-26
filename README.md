@@ -59,8 +59,15 @@ card win over the ones inside the CIA, so a new default (for example the frame s
 console that already has that file: delete the file to get it. The 31 known games use a fixed ROM name inside the CIA (for example
 `Super Mario 64 (USA)`; the list is `N64Catalog.RomNames` in `src/Injector.Core/N64/N64Catalog.cs`). If you made a CIA of one of
 them with an earlier version from a file with another name, rename that game's save and its `games/<ROM>.txt` in
-`sdmc:/3ds/ctr64/` (the `saves` and `games` folders) to the new name. And do not use `sdmc:/3ds/ctr64/r32.txt` with these CIAs: the
-32-bit mode stubs cannot reach their 32 MB translation cache.
+`sdmc:/3ds/ctr64/` (the `saves` and `games` folders) to the new name.
+
+ctr64 stretches the picture of an N64 game to fill the 4:3 screen, cutting the black borders the game draws around it (up to 11% a
+side). Pokémon Stadium 2 and Perfect Dark come with that crop already off: on the first run the CIA writes an empty
+`games/<ROM>.nocrop` file next to the game's settings, and ctr64 then keeps only the stretch of the video rectangle. Deleting the
+game's `games/<ROM>.txt` makes the CIA write both files again, so the crop stays off for these two games. The 32-bit mode of
+ctr64's dynamic recompiler is off in these CIAs, so a `sdmc:/3ds/ctr64/r32.txt` file is ignored: its stubs cannot reach the 32 MB
+translation cache. A long play session no longer throws away the code saved earlier: when a session fills the cache, the file
+restored at the start is kept, so the next start is not slow.
 
 ### The 3D cartridge banner
 

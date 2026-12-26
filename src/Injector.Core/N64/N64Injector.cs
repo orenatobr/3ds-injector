@@ -49,10 +49,14 @@ public static class N64Injector
         var ncch = Ncch.Parse(cia.Content);
 
         var fileName = SafeName(o.RomName) + ".z64";
-        ncch.RomFs = RomFsBuilder.Build([
-            ("settings.txt", Encoding.UTF8.GetBytes(o.Settings ?? N64Settings.For(N64RomInfo.Read(z64).Crc))),
+        var crc = N64RomInfo.Read(z64).Crc;
+        var files = new List<(string, byte[])>
+        {
+            ("settings.txt", Encoding.UTF8.GetBytes(o.Settings ?? N64Settings.For(crc))),
             ("game/" + fileName, z64),
-        ]);
+        };
+        if (N64Catalog.NoCrop.Contains(crc)) files.Add(("nocrop", "1\n"u8.ToArray())); // the app turns this into <game>.nocrop on the SD card at first run
+        ncch.RomFs = RomFsBuilder.Build(files);
         if (o.Smdh is { } smdh) ncch.ExeFs.Set("icon", smdh);
         if (o.Banner is { } banner) ncch.ExeFs.Set("banner", banner);
 

@@ -21,23 +21,30 @@ project uses [semantic versioning](https://semver.org/).
 
 ### Changed
 
-- **The N64 template is the binary of the CIAs tested on a New 3DS XL.** It is ctr64 0.9.6 with a 32 MB translation (code) cache,
+- **The N64 template is ctr64 0.9.6 as tested on a New 3DS XL, rebuilt with three more changes (below).** It has a 32 MB translation (code) cache,
   which needs the 178 MB mode, plus the Castlevania fix (`mini_ht` is cleaned when remapping) and the Donkey Kong 64 pause fix
-  (`copyToRDRAM=2`). The published GPL source patch (`ctr64/ctr64-3ds-injector.patch`, now 19 files) was regenerated to match. The
-  template keeps its neutral icon.
+  (`copyToRDRAM=2`). The published GPL source patch (`ctr64/ctr64-3ds-injector.patch`, now 20 files) was regenerated to match. The
+  template keeps its neutral icon. `tools/make-template.cs` keeps the extended header of the tested CIAs (RomFS in use, 178 MB mode).
 - **Pokémon Stadium 2 starts with `frameskip=0`.** Games can have their own default settings; the window follows them until you edit
   the settings box.
 - The 31 known N64 games keep a fixed ROM name inside the CIA.
+- **Pokémon Stadium 2 and Perfect Dark start with the border crop off.** The CIA of these two games carries a `nocrop` file in its
+  RomFS (`N64Catalog.NoCrop`), and ctr64 turns it into `games/<ROM>.nocrop` next to the game's settings the first time it runs
+  (deleting the game's settings file writes the marker again).
+- **ctr64 ignores `r32.txt`.** The 32-bit register mode is always off, because its stubs cannot reach a 32 MB code cache.
 
 ### Fixed
 
+- **The saved code cache is kept after a long session.** When a session had filled or wrapped the translation cache, ctr64 could
+  not save it and left the file restored at the start unmarked as good, so the next start translated everything again. The restored
+  file is now marked valid again in that case.
 - Renaming the ROM file of a known N64 game no longer changes the name of its save. Unknown ROMs keep their file name.
 
 ### Documentation
 
 - The README says that N64 needs a New 3DS, that the settings of a `games/<ROM>.txt` file already on the SD card win over the
-  settings of the CIA (so new defaults do not show on a console that has the file: delete it to get them), and that
-  `sdmc:/3ds/ctr64/r32.txt` must not be used with these CIAs, because the 32-bit mode stubs cannot reach a 32 MB cache.
+  settings of the CIA (so new defaults do not show on a console that has the file: delete it to get them), that
+  `sdmc:/3ds/ctr64/r32.txt` is ignored by these CIAs, and that Pokémon Stadium 2 and Perfect Dark come with the border crop off.
 - The images of the README show the new window and the version.
 
 ## [1.9.0] - 2026-12-26
