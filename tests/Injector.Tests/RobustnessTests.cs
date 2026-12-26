@@ -103,7 +103,7 @@ public class BannerModelRobustnessTests
     {
         var rnd = new Random(77);
         using var label = new SkiaSharp.SKBitmap(96, 64);
-        var banner = CartridgeBanner.Build(CartridgeKind.Gba, label);
+        var banner = CartridgeBanner.Build(CartridgeKind.Gba, label, "My Game", "1999");
         var loaded = 0;
         for (var i = 0; i < 400; i++)
         {

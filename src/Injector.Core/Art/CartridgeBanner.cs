@@ -25,27 +25,33 @@ public enum CartridgeKind
 public static class CartridgeBanner
 {
     /// <summary>Height in pixels of the label inside the 256x128 texture; the picture is cropped to the proportion of the label.</summary>
-    public const int LabelHeight = 128;
+    public const int LabelHeight = 160;
 
     /// <summary>Width in texture pixels of the label region: a GBA label is 3:2, an N64 label is nearly square (taller than wide).</summary>
-    public static int LabelWidthOf(CartridgeKind kind) => kind == CartridgeKind.Gba ? 192 : 112;
+    public static int LabelWidthOf(CartridgeKind kind) => kind == CartridgeKind.Gba ? 240 : 140;
 
     /// <summary>The animation: seconds at rest facing the front, then seconds for one turn (30 frames per second in the file).</summary>
     private const float RestFrames = 150, TurnFrames = 60, EndFrames = 300;
 
-    private const int AtlasWidth = 256, AtlasHeight = 128, StripX = 192, CellHeight = 32;
+    // The texture (256x256) from the top: the label, the name plate under it (256x32) and four rows of plain grey for the plastic.
+    private const int AtlasWidth = 256, AtlasHeight = 256, PlateTop = 160, PlateHeight = 32, StripTop = 192, CellHeight = 16;
 
-    /// <summary>Builds the banner: the cartridge model and the sound.</summary>
+    /// <summary>Height of the whole model (cartridge, gap and plate) in model units; the cartridge is scaled to fit it.</summary>
+    private const float ModelHeight = 13.4f, PlateGap = 0.5f;
+
+    /// <summary>Builds the banner: the cartridge with its name plate, and the sound.</summary>
     /// <param name="kind">Which cartridge.</param>
     /// <param name="label">The picture for the label (any size; it is cropped to the label's proportion).</param>
-    public static Banner Build(CartridgeKind kind, SKBitmap label) =>
-        new(BuildModel(kind, label), Banner.Resource("jingle.bcwav"));
+    /// <param name="title">Name on the plate.</param>
+    /// <param name="year">Release year on the plate, or <c>null</c>.</param>
+    public static Banner Build(CartridgeKind kind, SKBitmap label, string title, string? year) =>
+        new(BuildModel(kind, label, title, year), Banner.Resource("jingle.bcwav"));
 
-    /// <summary>Builds the CGFX model of the cartridge.</summary>
-    public static byte[] BuildModel(CartridgeKind kind, SKBitmap label)
+    /// <summary>Builds the CGFX model of the cartridge and its name plate.</summary>
+    public static byte[] BuildModel(CartridgeKind kind, SKBitmap label, string title, string? year)
     {
         var mesh = Geometry(kind);
-        using var atlas = Atlas(kind, label);
+        using var atlas = Atlas(kind, label, title, year);
         return Assemble(Banner.Resource("banner-model.cgfx"), mesh, Pica.Encode(atlas, PicaFormat.Rgba4));
     }
 
@@ -125,10 +131,10 @@ public static class CartridgeBanner
     // The strip beside the label holds four plain colours; a cell is addressed by its index.
     private const int CellFront = 0, CellBack = 1, CellSide = 2, CellDark = 3;
 
-    private static float CellU() => (StripX + (AtlasWidth - StripX) / 2f) / AtlasWidth;
+    private static float CellU() => 0.5f;
 
     /// <summary>Texture coordinate (V up) of a row inside a cell; <paramref name="t"/> is 0 at the top of the cell and 1 at its bottom.</summary>
-    private static float CellV(int cell, float t) => 1 - (cell * CellHeight + 2 + t * (CellHeight - 4)) / AtlasHeight;
+    private static float CellV(int cell, float t) => 1 - (StripTop + cell * CellHeight + 1 + t * (CellHeight - 2)) / AtlasHeight;
 
     private static Mesh Geometry(CartridgeKind kind)
     {
@@ -137,9 +143,18 @@ public static class CartridgeBanner
         float front = s.Depth / 2, back = -s.Depth / 2;
         var top = s.Outline.Max(p => p.Y);
         var height = top - s.Outline.Min(p => p.Y);
+        var width = s.Outline.Max(p => p.X) - s.Outline.Min(p => p.X);
+        var middle = (top + s.Outline.Min(p => p.Y)) / 2;
+
+        // The cartridge is scaled so that it, the gap and the plate (as wide as most of the cartridge, 8 times as wide as tall) fit
+        // the height of the model, and it sits at the top of it.
+        var k = (ModelHeight - PlateGap) / (height + PlateWidthShare * width / 8);
+        var plateWidth = PlateWidthShare * width * k;
+        var plateHeight = plateWidth / 8;
+        var cartridgeY = ModelHeight / 2 - height * k / 2;
 
         // The bone of the base model sits one unit up, so the geometry is moved down to stay centred on the screen.
-        Vertex At(Vector2 p, float z, float u, float v) => new(p.X, p.Y - 1, z, u, v);
+        Vertex At(Vector2 p, float z, float u, float v) => new(p.X * k, (p.Y - middle) * k + cartridgeY - 1, z * k, u, v);
 
         for (var n = 0; n < s.Pieces.Length; n++)
         {
@@ -172,7 +187,28 @@ public static class CartridgeBanner
             At(new Vector2(r.X, r.Y), z, (float)LabelWidthOf(kind) / AtlasWidth, 1),
             At(new Vector2(l.X, r.Y), z, 0, 1),
         ], Vector3.UnitZ);
+        AddPlate(mesh, plateWidth, plateHeight, -ModelHeight / 2 + plateHeight / 2);
         return mesh;
+    }
+
+    private const float PlateWidthShare = 0.95f;
+
+    /// <summary>
+    /// The name plate: a thin slab under the cartridge. It is part of the same mesh, so it turns with the cartridge; its back shows
+    /// the plate too, the right way round, so the name can be read all through the turn.
+    /// </summary>
+    private static void AddPlate(Mesh mesh, float width, float height, float centerY)
+    {
+        float x = width / 2, y0 = centerY - 1 - height / 2, y1 = centerY - 1 + height / 2, z = 0.12f;
+        float u0 = 1f / AtlasWidth, u1 = 1 - 1f / AtlasWidth;
+        float vBottom = 1 - (PlateTop + PlateHeight - 1f) / AtlasHeight, vTop = 1 - (PlateTop + 1f) / AtlasHeight;
+        mesh.Polygon([new(-x, y0, z, u0, vBottom), new(x, y0, z, u1, vBottom), new(x, y1, z, u1, vTop), new(-x, y1, z, u0, vTop)], Vector3.UnitZ);
+        mesh.Polygon([new(x, y0, -z, u0, vBottom), new(-x, y0, -z, u1, vBottom), new(-x, y1, -z, u1, vTop), new(x, y1, -z, u0, vTop)], -Vector3.UnitZ);
+        var (us, vs) = (CellU(), CellV(CellSide, 0.5f));
+        mesh.Polygon([new(-x, y0, z, us, vs), new(x, y0, z, us, vs), new(x, y0, -z, us, vs), new(-x, y0, -z, us, vs)], -Vector3.UnitY);
+        mesh.Polygon([new(-x, y1, z, us, vs), new(x, y1, z, us, vs), new(x, y1, -z, us, vs), new(-x, y1, -z, us, vs)], Vector3.UnitY);
+        mesh.Polygon([new(-x, y0, z, us, vs), new(-x, y1, z, us, vs), new(-x, y1, -z, us, vs), new(-x, y0, -z, us, vs)], -Vector3.UnitX);
+        mesh.Polygon([new(x, y0, z, us, vs), new(x, y1, z, us, vs), new(x, y1, -z, us, vs), new(x, y0, -z, us, vs)], Vector3.UnitX);
     }
 
     private static void Quad(Mesh mesh, Vector2 center, Vector2 half, float z, Func<Vector2, float, float, float, Vertex> at, float u, float v) =>
@@ -184,7 +220,7 @@ public static class CartridgeBanner
 
     // ---- texture ----
 
-    private static SKBitmap Atlas(CartridgeKind kind, SKBitmap label)
+    private static SKBitmap Atlas(CartridgeKind kind, SKBitmap label, string title, string? year)
     {
         var atlas = new SKBitmap(AtlasWidth, AtlasHeight, SKColorType.Rgba8888, SKAlphaType.Unpremul);
         using var c = new SKCanvas(atlas);
@@ -192,8 +228,13 @@ public static class CartridgeBanner
         using (var art = Images.Cover(label, LabelWidthOf(kind), LabelHeight, 0.35))
             c.DrawBitmap(art, 0, 0);
 
+        // The plate: the grey of its edge fills the texture around it, so the rounded corners do not show a different colour.
+        using (var edge = new SKPaint { Color = new SKColor(170, 174, 182) })
+            c.DrawRect(0, PlateTop, AtlasWidth, PlateHeight, edge);
+        Styles.DrawPlate(c, new SKRect(2, PlateTop + 2, AtlasWidth - 2, PlateTop + PlateHeight - 2), title, year, kind == CartridgeKind.Gba ? "GBA" : "N64", 3);
+
         // The plastic of an N64 cartridge is a little darker than a GBA one.
-        var k = kind == CartridgeKind.Gba ? 1f : 0.8f;
+        var k = kind == CartridgeKind.Gba ? 1f : 0.9f;
         // Greys only: every channel of a texel is stored in 4 bits, and unequal channels would tint the steps of a gradient.
         Cell(c, CellFront, Scale(204, k), Scale(153, k));
         Cell(c, CellBack, Scale(187, k), Scale(153, k));
@@ -206,7 +247,7 @@ public static class CartridgeBanner
 
     private static void Cell(SKCanvas c, int cell, SKColor top, SKColor bottom)
     {
-        var rect = new SKRect(StripX, cell * CellHeight, AtlasWidth, (cell + 1) * CellHeight);
+        var rect = new SKRect(0, StripTop + cell * CellHeight, AtlasWidth, StripTop + (cell + 1) * CellHeight);
         using var p = new SKPaint { Shader = SKShader.CreateLinearGradient(new SKPoint(0, rect.Top), new SKPoint(0, rect.Bottom), [top, bottom], SKShaderTileMode.Clamp) };
         c.DrawRect(rect, p);
     }
@@ -230,7 +271,8 @@ public static class CartridgeBanner
         Expect(plain, VertexBytes, 80);
         Expect(plain, BoneBillboard, 5);
         Expect(plain, SkeletalAnimations, 0);
-        if (texels.Length != 65536) throw new InjectorException("The cartridge texture has the wrong size.");
+        if (texels.Length != AtlasWidth * AtlasHeight * 2) throw new InjectorException("The cartridge texture has the wrong size.");
+        if (mesh.Vertices.Count > 255) throw new InjectorException("The cartridge has too many vertices.");
         if (Ptr(plain, TexturePointer) != OldTexture || Ptr(plain, IndexPointer) != RawBase) throw new InjectorException("The base banner model is not the expected one.");
 
         var block = AnimationBlock(out var dictionaryAt);
@@ -266,6 +308,10 @@ public static class CartridgeBanner
         Bin.Put32(o, VertexBytes, (uint)(mesh.Vertices.Count * 20));
         Bin.Put32(o, VertexPointer, (uint)(vertexAt - VertexPointer));
         Bin.Put32(o, TexturePointer, (uint)(textureAt - TexturePointer));
+        // the texture object of the plain model describes 256x128: make it 256x256 (the object and its image header sit before the data)
+        var (texture, image) = TextureObject(plain);
+        Bin.Put32(o, texture + 0x18, AtlasHeight);
+        Bin.Put32(o, image + 8, (uint)texels.Length);
 
         var min = new Vector3(mesh.Vertices.Min(v => v.X), mesh.Vertices.Min(v => v.Y), mesh.Vertices.Min(v => v.Z));
         var max = new Vector3(mesh.Vertices.Max(v => v.X), mesh.Vertices.Max(v => v.Y), mesh.Vertices.Max(v => v.Z));
@@ -274,6 +320,19 @@ public static class CartridgeBanner
         PutFloats(o, BoxCenter, center.X, center.Y, center.Z);
         PutFloats(o, BoxSize, size.X, size.Y, size.Z);
         return o;
+    }
+
+    /// <summary>Where the texture object (TXOB) of the plain model and its image header are; the model has exactly one texture.</summary>
+    private static (int Texture, int Image) TextureObject(byte[] d)
+    {
+        Expect(d, 0x1C + 8, 1);
+        var entry = 0x1C + 12 + (int)Bin.U32(d, 0x1C + 12) + 0x1C;
+        var texture = entry + 12 + (int)Bin.U32(d, entry + 12);
+        var image = texture + 0x38 + (int)Bin.U32(d, texture + 0x38);
+        Expect(d, texture + 0x18, 128);
+        Expect(d, texture + 0x1C, 256);
+        if (image + 12 != TexturePointer) throw new InjectorException("The base banner model is not the expected one.");
+        return (texture, image);
     }
 
     private static void PutFloats(byte[] o, int at, params float[] values)
