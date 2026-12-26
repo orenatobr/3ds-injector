@@ -123,6 +123,32 @@ public class CartridgeTests
         Assert.True(Math.Abs(c.Red - c.Green) < 12 && Math.Abs(c.Green - c.Blue) < 12, $"the back is grey, was {c}");
     }
 
+    [Theory]
+    [InlineData(CartridgeKind.Gba)]
+    [InlineData(CartridgeKind.N64)]
+    public void The_back_of_the_cartridge_has_a_dark_label_that_the_front_does_not(CartridgeKind kind)
+    {
+        using var label = Colors();
+        using var scene = BannerScene.Load(CartridgeBanner.Build(kind, label, "My Game", "1999"));
+        static int Dark(SKBitmap f)
+        {
+            // the cartridge is the upper part of the picture (the name plate is under it): count its very dark pixels
+            var n = 0;
+            for (var y = 0; y < f.Height * 3 / 4; y++)
+                for (var x = 0; x < f.Width; x++)
+                {
+                    var p = f.GetPixel(x, y);
+                    if (p.Alpha > 200 && p.Red < 60 && p.Green < 60 && p.Blue < 60) n++;
+                }
+            return n;
+        }
+        using var front = scene.Render(0, 640, 480);
+        using var turned = scene.Render(6, 640, 480); // half way through the turn: the back is facing the camera
+        var (dFront, dBack) = (Dark(front), Dark(turned));
+        Assert.True(dBack > 8000, $"the back label is dark and big, found {dBack} dark pixels");
+        Assert.True(dBack > dFront * 3, $"more dark on the back ({dBack}) than on the front ({dFront})");
+    }
+
     [Fact]
     public void The_N64_cartridge_has_the_shape_of_a_game_pak()
     {

@@ -5,6 +5,20 @@ project uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.8.0] - 2026-12-26
+
+### Added
+
+- **The 3D cartridge has a back.** When it turns, the back shows a dark label with the title, the year and the console, a code strip
+  and lines standing in for fine print; the N64 one also has its two screw holes above the label. The layout follows a photo of a
+  real N64 cartridge, but nothing of Nintendo's is copied: no logo, no name, no text from the original label.
+
+### Changed
+
+- The texture keeps its 256x256 size: the four plain grey cells are smaller (6 rows each) and the back label takes the 40 rows
+  that this frees, drawn at its real proportion and stretched when it is mapped.
+- The image of the cartridge in the README shows the back.
+
 ## [1.7.1] - 2026-12-26
 
 ### Fixed

@@ -30,7 +30,7 @@ internal static class UiSelfTest
             await Pump();
             // a picture alone (no ROM yet) already shows in the preview
             w.UsePicture(DemoPicture());
-            await Task.Delay(500); await Pump();
+            await ShownAsync(w);
             Check("picture shows in the preview before a ROM is chosen", w.IconShown);
             w.ClearPicture();
             await Pump();
@@ -48,6 +48,7 @@ internal static class UiSelfTest
             w.SetOutput(Path.Combine(dir, "out", "My Game.cia"));
             await Task.Delay(600); await Pump();
             Check("GBA ready to build" + (w.CanBuild ? "" : " (" + w.Hint + ")"), w.CanBuild);
+            await ShownAsync(w);
             Check("preview drawn", w.IconShown);
             if (Environment.GetEnvironmentVariable("INJECTOR_SCREENSHOTS") is { Length: > 0 }) { w.UsePicture(DemoPicture()); w.Height = 1180; await Task.Delay(600); await Pump(); }
             Shot(w, "gba-ready");
@@ -86,6 +87,7 @@ internal static class UiSelfTest
             w.SetOutput(Path.Combine(dir, "cart.cia"));
             if (Environment.GetEnvironmentVariable("INJECTOR_SCREENSHOTS") is { Length: > 0 }) w.Height = 1180;
             await Task.Delay(700); await Pump();
+            await ShownAsync(w);
             Check("cartridge preview drawn", w.IconShown && w.CanBuild);
             Shot(w, "n64-cartridge");
             var cartResult = await w.BuildAsync();
@@ -130,6 +132,13 @@ internal static class UiSelfTest
             c.DrawText("MY GAME", 160, 130, SkiaSharp.SKTextAlign.Center, font, ink);
         }
         return Injector.Core.Art.Images.Png(bmp);
+    }
+
+    /// <summary>Waits (up to 10 seconds) for the previews to be drawn: a slow machine takes longer than a fixed pause.</summary>
+    private static async Task ShownAsync(MainWindow w)
+    {
+        for (var i = 0; i < 100 && !w.IconShown; i++) { await Task.Delay(100); await Pump(); }
+        await Pump();
     }
 
     private static Task Pump() => Dispatcher.UIThread.InvokeAsync(() => { }).GetTask();
