@@ -143,6 +143,16 @@ public class N64InjectorTests
     }
 
     [Fact]
+    public void The_template_carries_the_console_build_and_no_game_art()
+    {
+        var n = Ncch.Parse(Cia.Parse(N64Injector.BuiltInTemplate()).Content);
+        Assert.Equal("7d81631346efa1b6cca59797e0674913dc82ad481b83232138c0d52ed9b62a10",
+            Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(n.ExeFs.Get(".code"))));
+        Assert.Equal("cadbec80b23f82aa98c7fe6de9c28186555e78b1b3045cf53b5f20f9ec44e490",
+            Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(n.ExeFs.Get("icon"))));
+    }
+
+    [Fact]
     public void Injects_the_rom_settings_and_ids_and_keeps_every_hash_valid()
     {
         var rom = Fixtures.N64Rom(0x8000);
@@ -196,6 +206,18 @@ public class N64InjectorTests
         Assert.DoesNotContain("frameskip=4", s);
         Assert.EndsWith("new_key=1\n", s);
         Assert.Contains("wide_mode=1\n", s);
+    }
+
+    [Fact]
+    public void Stadium2_gets_frame_skip_off()
+    {
+        var rom = Fixtures.N64Rom();
+        Bin.Put64Be(rom, 0x10, 0x03571182892FD06D);
+        var raw = N64Injector.Inject(rom, Opts());
+        var files = RomFsBuilder.Read(Ncch.Parse(Cia.Parse(raw).Content).RomFs);
+        var settings = Encoding.UTF8.GetString(files.Single(f => f.Path == "settings.txt").Data);
+        Assert.Contains("frameskip=0\n", settings);
+        Assert.DoesNotContain("frameskip=4", settings);
     }
 
     [Fact]

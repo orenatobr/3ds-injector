@@ -93,7 +93,7 @@
                 <TextBlock Name="SaveHint" Classes="sub" />
               </StackPanel>
               <StackPanel Name="N64Panel" Spacing="8">
-                <CheckBox Name="BigMem" Content="Use the 178 MB memory mode (New 3DS only; ctr64 recommends it for 64 MiB games such as Conker and Pokémon Stadium 2)" />
+                <TextBlock Classes="sub" Text="New 3DS only." />
                 <Expander Header="Game settings (settings.txt, advanced)">
                   <StackPanel Spacing="6" Margin="0,8,0,0">
                     <TextBlock Classes="sub" Text="One key=value per line. ctr64 also creates and edits this file on the SD card; this is the starting point." />

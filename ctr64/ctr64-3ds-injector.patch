@@ -456,6 +456,17 @@ diff -ruN -x .git -x build -x .DS_Store a/ctr64/src/ui/ui.h b/ctr64/src/ui/ui.h
  static inline bool ui_hit(int px_, int py_, int x, int y, int w, int h)
  {
      return px_ >= x && py_ >= y && px_ < x + w && py_ < y + h;
+diff -ruN -x .git -x build -x .DS_Store a/third_party/mupen64plus-libretro-nx/GLideN64/ini/GLideN64.custom.ini b/third_party/mupen64plus-libretro-nx/GLideN64/ini/GLideN64.custom.ini
+--- a/third_party/mupen64plus-libretro-nx/GLideN64/ini/GLideN64.custom.ini
++++ b/third_party/mupen64plus-libretro-nx/GLideN64/ini/GLideN64.custom.ini
+@@ -75,6 +75,7 @@
+ [DONKEY%20KONG%2064]
+ Good_Name=Donkey Kong 64 (E)(J)(U)
+ frameBufferEmulation\copyDepthToRDRAM=1
++frameBufferEmulation\copyToRDRAM=2
+ frameBufferEmulation\N64DepthCompare=0
+ 
+ [DR.MARIO%2064]
 diff -ruN -x .git -x build -x .DS_Store a/third_party/mupen64plus-libretro-nx/GLideN64/src/FrameBuffer.cpp b/third_party/mupen64plus-libretro-nx/GLideN64/src/FrameBuffer.cpp
 --- a/third_party/mupen64plus-libretro-nx/GLideN64/src/FrameBuffer.cpp
 +++ b/third_party/mupen64plus-libretro-nx/GLideN64/src/FrameBuffer.cpp
@@ -807,6 +818,17 @@ diff -ruN -x .git -x build -x .DS_Store a/third_party/mupen64plus-libretro-nx/GL
  
  	if (gDP.otherMode.cycleType == G_CYC_FILL)
  		frameBufferList().fillRDRAM(ulx, uly, lrx, lry);
+diff -ruN -x .git -x build -x .DS_Store a/third_party/mupen64plus-libretro-nx/custom/GLideN64/GLideN64.custom.ini.h b/third_party/mupen64plus-libretro-nx/custom/GLideN64/GLideN64.custom.ini.h
+--- a/third_party/mupen64plus-libretro-nx/custom/GLideN64/GLideN64.custom.ini.h
++++ b/third_party/mupen64plus-libretro-nx/custom/GLideN64/GLideN64.custom.ini.h
+@@ -79,6 +79,7 @@
+ "[DONKEY%20KONG%2064]\n"
+ "Good_Name=Donkey Kong 64 (E)(J)(U)\n"
+ "frameBufferEmulation\\copyDepthToRDRAM=1\n"
++"frameBufferEmulation\\copyToRDRAM=2\n"
+ "frameBufferEmulation\\N64DepthCompare=0\n"
+ "\n"
+ "[DR.MARIO%2064]\n"
 diff -ruN -x .git -x build -x .DS_Store a/third_party/mupen64plus-libretro-nx/mupen64plus-core/src/device/r4300/cp0.c b/third_party/mupen64plus-libretro-nx/mupen64plus-core/src/device/r4300/cp0.c
 --- a/third_party/mupen64plus-libretro-nx/mupen64plus-core/src/device/r4300/cp0.c
 +++ b/third_party/mupen64plus-libretro-nx/mupen64plus-core/src/device/r4300/cp0.c
@@ -932,6 +954,18 @@ diff -ruN -x .git -x build -x .DS_Store a/third_party/mupen64plus-libretro-nx/mu
      exception_general(r4300);
  }
  
+diff -ruN -x .git -x build -x .DS_Store a/third_party/mupen64plus-libretro-nx/mupen64plus-core/src/device/r4300/new_dynarec/arm/assem_arm.h b/third_party/mupen64plus-libretro-nx/mupen64plus-core/src/device/r4300/new_dynarec/arm/assem_arm.h
+--- a/third_party/mupen64plus-libretro-nx/mupen64plus-core/src/device/r4300/new_dynarec/arm/assem_arm.h
++++ b/third_party/mupen64plus-libretro-nx/mupen64plus-core/src/device/r4300/new_dynarec/arm/assem_arm.h
+@@ -40,7 +40,7 @@
+ // Thus the local variables are actually global and not on the stack.
+ 
+ #if defined(__3DS__)
+-#define TARGET_SIZE_2 24 // 2^24 = 16 megabytes
++#define TARGET_SIZE_2 25 // 2^25 = 32 megabytes (needs the 178 MB mode)
+ #else
+ #define TARGET_SIZE_2 25 // 2^25 = 32 megabytes
+ #endif
 diff -ruN -x .git -x build -x .DS_Store a/third_party/mupen64plus-libretro-nx/mupen64plus-core/src/device/r4300/new_dynarec/new_dynarec.c b/third_party/mupen64plus-libretro-nx/mupen64plus-core/src/device/r4300/new_dynarec/new_dynarec.c
 --- a/third_party/mupen64plus-libretro-nx/mupen64plus-core/src/device/r4300/new_dynarec/new_dynarec.c
 +++ b/third_party/mupen64plus-libretro-nx/mupen64plus-core/src/device/r4300/new_dynarec/new_dynarec.c
@@ -993,7 +1027,74 @@ diff -ruN -x .git -x build -x .DS_Store a/third_party/mupen64plus-libretro-nx/mu
        cur=next;
      }
    }
-@@ -5216,7 +5242,7 @@
+@@ -4774,7 +4800,22 @@
+   if(!lut) return 0;
+   const u_int page=(lut^0x80000000)>>12;
+   if(page>=2048) return 0;
+-  /* ctr64: data-only page (no compiled blocks on this physical page): skip se cache, jump_out, mini_ht */
++  /* ctr64 (upstream 33da575): the mini_ht return cache holds JAL return addresses, usually inside a
++   * block and so not among the block entries the se cache lists. Kept entries for vp survived a remap
++   * and returned into the old code (Castlevania USA froze in the giant skeleton fight). Every entry
++   * of vp is dropped, on every path. */
++  #ifdef USE_MINI_HT
++  {
++    uintptr_t (*mh)[2] = g_dev.r4300.new_dynarec_hot_state.mini_ht;
++    for (int mhi = 0; mhi < MINI_HT_SIZE; mhi++) {
++      if ((mh[mhi][0] >> 12) == vp) {
++        mh[mhi][0] = (uintptr_t)-1;
++        mh[mhi][1] = (uintptr_t)-1;
++      }
++    }
++  }
++  #endif
++  /* ctr64: data-only page (no compiled blocks on this physical page): skip se cache, jump_out */
+   if(jump_in[page]==NULL&&jump_out[page]==NULL) {
+     g_dev.r4300.cached_interp.invalid_code[vp]=1;
+     ctr64_soft_evicts[0]++;
+@@ -4786,23 +4827,8 @@
+   struct ctr64_se_slot *se=&ctr64_se[(vp^(vp>>9))&511];
+   const u_int kidx=(vp^(vp>>10))&1023;
+   u_int ev_n;
+-  int mh_scrubbed = 0;
+-  #ifdef USE_MINI_HT
+-  uintptr_t (*mh)[2] = g_dev.r4300.new_dynarec_hot_state.mini_ht;
+-  const int can_o1_mh = (jump_dirty[page] == NULL);
+-  #endif
+   if(ctr64_se_cache&&se->vp==vp&&se->page==page&&se->gen==ctr64_ji_gen[page]+1) {
+     ev_n=se->n;
+-    #ifdef USE_MINI_HT
+-    if (can_o1_mh) {
+-      for(u_int i=0;i<ev_n;i++) {
+-        u_int va = se->va[i];
+-        u_int idx = MINI_HT_HASH(va);
+-        if (mh[idx][0] == va) { mh[idx][0] = (uintptr_t)-1; mh[idx][1] = (uintptr_t)-1; }
+-      }
+-      mh_scrubbed = 1;
+-    }
+-    #endif
+   } else {
+     u_int n=0;
+     for(h=jump_in[page];h!=NULL;h=h->next)
+@@ -4841,18 +4867,6 @@
+   }
+   if(killed) do_clear_cache();
+   g_dev.r4300.cached_interp.invalid_code[vp]=1;
+-  #ifdef USE_MINI_HT
+-  if (ev_n > 0 && !mh_scrubbed) {
+-    /* ctr64: only drop mini_ht entries belonging to the evicted virtual page vp,
+-     * preserving hot KSEG0 (0x80xxxxxx) and other mapped TLB returns. */
+-    for (int mhi = 0; mhi < MINI_HT_SIZE; mhi++) {
+-      if ((mh[mhi][0] >> 12) == vp) {
+-        mh[mhi][0] = (uintptr_t)-1;
+-        mh[mhi][1] = (uintptr_t)-1;
+-      }
+-    }
+-  }
+-  #endif
+   ctr64_soft_evicts[0]++;
+   return 1;
+ }
+@@ -5216,7 +5230,7 @@
      struct new_dynarec_hot_state* state = &r4300->new_dynarec_hot_state;
      r4300->delay_slot = state->pcaddr & 1;
      state->pcaddr &= ~1;
@@ -1002,3 +1103,17 @@ diff -ruN -x .git -x build -x .DS_Store a/third_party/mupen64plus-libretro-nx/mu
      exception_general(r4300);
      return get_addr_ht(state->pcaddr);
  }
+diff -ruN -x .git -x build -x .DS_Store a/third_party/mupen64plus-libretro-nx/mupen64plus-core/src/device/r4300/new_dynarec/new_dynarec.h b/third_party/mupen64plus-libretro-nx/mupen64plus-core/src/device/r4300/new_dynarec/new_dynarec.h
+--- a/third_party/mupen64plus-libretro-nx/mupen64plus-core/src/device/r4300/new_dynarec/new_dynarec.h
++++ b/third_party/mupen64plus-libretro-nx/mupen64plus-core/src/device/r4300/new_dynarec/new_dynarec.h
+@@ -33,8 +33,8 @@
+ #define NEW_DYNAREC_ARM64 4
+ 
+ #if defined(__3DS__)
+-/* 16 MB: keeps the code cache in branch range of the linkage code and saves 16 MB of RAM. */
+-#define NEW_DYNAREC_CACHE_SIZE       (1u << 24)
++/* 32 MB: needs the 178 MB mode. Far targets go through jump_table_symbols; the r32.txt stubs do not. */
++#define NEW_DYNAREC_CACHE_SIZE       (1u << 25)
+ #else
+ #define NEW_DYNAREC_CACHE_SIZE       (1u << 25)
+ #endif

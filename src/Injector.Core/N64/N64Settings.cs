@@ -28,4 +28,7 @@ public static class N64Settings
         foreach (var p in pairs) sb.Append(p[0]).Append('=').Append(p[1]).Append('\n');
         return sb.ToString();
     }
+
+    /// <summary>The recommended settings for the ROM with this header CRC, including its per-game overrides from the catalog.</summary>
+    public static string For(ulong crc) => Build(N64Catalog.SettingsOverrides.GetValueOrDefault(crc));
 }
