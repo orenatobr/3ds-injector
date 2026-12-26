@@ -50,7 +50,7 @@ public static class N64Injector
 
         var fileName = SafeName(o.RomName) + ".z64";
         ncch.RomFs = RomFsBuilder.Build([
-            ("settings.txt", Encoding.UTF8.GetBytes(o.Settings ?? N64Settings.Build())),
+            ("settings.txt", Encoding.UTF8.GetBytes(o.Settings ?? N64Settings.For(N64RomInfo.Read(z64).Crc))),
             ("game/" + fileName, z64),
         ]);
         if (o.Smdh is { } smdh) ncch.ExeFs.Set("icon", smdh);

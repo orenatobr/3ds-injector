@@ -209,6 +209,18 @@ public class N64InjectorTests
     }
 
     [Fact]
+    public void Stadium2_gets_frame_skip_off()
+    {
+        var rom = Fixtures.N64Rom();
+        Bin.Put64Be(rom, 0x10, 0x03571182892FD06D);
+        var raw = N64Injector.Inject(rom, Opts());
+        var files = RomFsBuilder.Read(Ncch.Parse(Cia.Parse(raw).Content).RomFs);
+        var settings = Encoding.UTF8.GetString(files.Single(f => f.Path == "settings.txt").Data);
+        Assert.Contains("frameskip=0\n", settings);
+        Assert.DoesNotContain("frameskip=4", settings);
+    }
+
+    [Fact]
     public void Title_id_must_fit_20_bits()
     {
         Assert.Throws<InjectorException>(() => N64Injector.Inject(Fixtures.N64Rom(), Opts(0x100000)));
