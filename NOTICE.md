@@ -5,7 +5,8 @@ NewerSuperUltimateInjector is free software under the GNU GPL version 2 (see [LI
 ## In the app
 
 - **Banner model** (`src/Injector.Core/Assets/banner-model.cgfx`): the plain banner model of [bannertool](https://github.com/carstene1ns/3ds-bannertool)
-  (a maintained copy of Steveice10's tool), used for the app's own look when there is no template. MIT license:
+  (a maintained copy of Steveice10's tool), used for the app's own look when there is no template, and as the file skeleton of the 3D cartridge banner (the cartridge
+  geometry, its texture and the turning animation are made by this app and written into it). MIT license:
 
   > Copyright (C) 2015-2017 Steveice10
   > Copyright (C) 2024-2026 carstene1ns

@@ -1,0 +1,350 @@
+using System.Numerics;
+using Injector.Core.Formats;
+using SkiaSharp;
+
+namespace Injector.Core.Art;
+
+/// <summary>The cartridge a 3D banner shows.</summary>
+public enum CartridgeKind
+{
+    /// <summary>A Game Boy Advance cartridge: wide and flat, with a narrower connector foot.</summary>
+    Gba,
+    /// <summary>A Nintendo 64 cartridge: taller and squarer, with a narrower connector foot.</summary>
+    N64,
+}
+
+/// <summary>
+/// The app's own 3D banner: a cartridge with the game's picture on its label that rests facing the front for a few seconds and then
+/// turns once around, the way the HOME Menu shows some Game Boy titles. The model is authored here (nothing of Nintendo's): the
+/// plain banner model of bannertool (MIT) provides the file skeleton, and the geometry, the texture and a turning animation are
+/// written into it. The sound is the app's own jingle unless the caller gives another.
+/// </summary>
+/// <remarks>
+/// This has been checked by reading the result back with the app's own CGFX reader and by drawing it, never on a console.
+/// </remarks>
+public static class CartridgeBanner
+{
+    /// <summary>Pixels of the label inside the 256x128 texture; the label picture is cropped to this proportion (3:2).</summary>
+    public const int LabelWidth = 192, LabelHeight = 128;
+
+    /// <summary>The animation: seconds at rest facing the front, then seconds for one turn (30 frames per second in the file).</summary>
+    private const float RestFrames = 150, TurnFrames = 60, EndFrames = 300;
+
+    private const int AtlasWidth = 256, AtlasHeight = 128, StripX = 192, CellHeight = 32;
+
+    /// <summary>Builds the banner: the cartridge model and the sound.</summary>
+    /// <param name="kind">Which cartridge.</param>
+    /// <param name="label">The picture for the label (any size; it is cropped to the label's proportion).</param>
+    /// <param name="sound">A stereo BCWAV, or <c>null</c> for the app's own jingle.</param>
+    public static Banner Build(CartridgeKind kind, SKBitmap label, byte[]? sound = null) =>
+        new(BuildModel(kind, label), sound ?? Banner.Resource("jingle.bcwav"));
+
+    /// <summary>Builds the CGFX model of the cartridge.</summary>
+    public static byte[] BuildModel(CartridgeKind kind, SKBitmap label)
+    {
+        var mesh = Geometry(kind);
+        using var atlas = Atlas(kind, label);
+        return Assemble(Banner.Resource("banner-model.cgfx"), mesh, Pica.Encode(atlas, PicaFormat.Rgba4));
+    }
+
+    // ---- geometry ----
+
+    private readonly record struct Vertex(float X, float Y, float Z, float U, float V);
+
+    private sealed class Mesh
+    {
+        public List<Vertex> Vertices { get; } = [];
+
+        public List<byte> Indices { get; } = [];
+
+        /// <summary>Adds a convex polygon (counter-clockwise seen from where <paramref name="facing"/> points) as a fan.</summary>
+        public void Polygon(IReadOnlyList<Vertex> corners, Vector3 facing)
+        {
+            var normal = Vector3.Cross(Pos(corners[1]) - Pos(corners[0]), Pos(corners[2]) - Pos(corners[0]));
+            var list = normal.LengthSquared() > 0 && Vector3.Dot(normal, facing) < 0 ? corners.Reverse().ToList() : corners.ToList();
+            var first = (byte)Vertices.Count;
+            Vertices.AddRange(list);
+            for (var i = 1; i + 1 < list.Count; i++)
+            {
+                Indices.Add(first);
+                Indices.Add((byte)(first + i));
+                Indices.Add((byte)(first + i + 1));
+            }
+        }
+
+        private static Vector3 Pos(Vertex v) => new(v.X, v.Y, v.Z);
+    }
+
+    /// <summary>The outline and label of a cartridge: convex front pieces, the outline to extrude, the label rectangle and the depth.</summary>
+    private sealed record Shape(Vector2[][] Pieces, Vector2[] Outline, Vector2 LabelCenter, Vector2 LabelSize, float Depth, float ConnectorY);
+
+    private static Shape ShapeOf(CartridgeKind kind) => kind == CartridgeKind.Gba
+        ? new Shape(
+            [
+                [new(-12, -5.1f), new(12, -5.1f), new(12, 5.3f), new(10.8f, 6.5f), new(-10.8f, 6.5f), new(-12, 5.3f)],
+                [new(-10.5f, -6.5f), new(10.5f, -6.5f), new(10.5f, -5.1f), new(-10.5f, -5.1f)],
+            ],
+            [
+                new(-10.5f, -6.5f), new(10.5f, -6.5f), new(10.5f, -5.1f), new(12, -5.1f), new(12, 5.3f),
+                new(10.8f, 6.5f), new(-10.8f, 6.5f), new(-12, 5.3f), new(-12, -5.1f), new(-10.5f, -5.1f),
+            ],
+            new Vector2(0, 0.6f), new Vector2(14.4f, 9.6f), 3.0f, -6.5f)
+        : new Shape(
+            [
+                [new(-8.5f, -4.1f), new(8.5f, -4.1f), new(8.5f, 5.5f), new(7.5f, 6.5f), new(-7.5f, 6.5f), new(-8.5f, 5.5f)],
+                [new(-6.7f, -6.5f), new(6.7f, -6.5f), new(6.7f, -4.1f), new(-6.7f, -4.1f)],
+            ],
+            [
+                new(-6.7f, -6.5f), new(6.7f, -6.5f), new(6.7f, -4.1f), new(8.5f, -4.1f), new(8.5f, 5.5f),
+                new(7.5f, 6.5f), new(-7.5f, 6.5f), new(-8.5f, 5.5f), new(-8.5f, -4.1f), new(-6.7f, -4.1f),
+            ],
+            new Vector2(0, 0.9f), new Vector2(12.6f, 8.4f), 3.6f, -6.5f);
+
+    // The strip beside the label holds four plain colours; a cell is addressed by its index.
+    private const int CellFront = 0, CellBack = 1, CellSide = 2, CellDark = 3;
+
+    private static float CellU() => (StripX + (AtlasWidth - StripX) / 2f) / AtlasWidth;
+
+    /// <summary>Texture coordinate (V up) of a row inside a cell; <paramref name="t"/> is 0 at the top of the cell and 1 at its bottom.</summary>
+    private static float CellV(int cell, float t) => 1 - (cell * CellHeight + 2 + t * (CellHeight - 4)) / AtlasHeight;
+
+    private static Mesh Geometry(CartridgeKind kind)
+    {
+        var s = ShapeOf(kind);
+        var mesh = new Mesh();
+        float front = s.Depth / 2, back = -s.Depth / 2;
+        var top = s.Outline.Max(p => p.Y);
+        var height = top - s.Outline.Min(p => p.Y);
+
+        // The bone of the base model sits one unit up, so the geometry is moved down to stay centred on the screen.
+        Vertex At(Vector2 p, float z, float u, float v) => new(p.X, p.Y - 1, z, u, v);
+
+        for (var n = 0; n < s.Pieces.Length; n++)
+        {
+            var piece = s.Pieces[n];
+            var frontCell = n == 0 ? CellFront : CellSide; // the connector foot is darker than the body
+            mesh.Polygon(piece.Select(p => At(p, front, CellU(), CellV(frontCell, (top - p.Y) / height))).ToList(), Vector3.UnitZ);
+            mesh.Polygon(piece.Select(p => At(p, back, CellU(), CellV(CellBack, (top - p.Y) / height))).ToList(), -Vector3.UnitZ);
+        }
+
+        for (var i = 0; i < s.Outline.Length; i++)
+        {
+            Vector2 p = s.Outline[i], q = s.Outline[(i + 1) % s.Outline.Length];
+            var cell = p.Y == s.ConnectorY && q.Y == s.ConnectorY ? CellDark : CellSide;
+            var (u, v) = (CellU(), CellV(cell, 0.5f));
+            var edge = q - p;
+            mesh.Polygon([At(p, front, u, v), At(q, front, u, v), At(q, back, u, v), At(p, back, u, v)], new Vector3(edge.Y, -edge.X, 0));
+        }
+
+        // A dark frame under the label, then the label itself a little in front of it.
+        var half = s.LabelSize / 2;
+        Quad(mesh, s.LabelCenter, half + new Vector2(0.45f), front + 0.04f, At, CellU(), CellV(CellDark, 0.5f));
+        var l = s.LabelCenter - half;
+        var r = s.LabelCenter + half;
+        var z = front + 0.1f;
+        mesh.Polygon(
+        [
+            At(new Vector2(l.X, l.Y), z, 0, 1 - (float)LabelHeight / AtlasHeight),
+            At(new Vector2(r.X, l.Y), z, (float)LabelWidth / AtlasWidth, 1 - (float)LabelHeight / AtlasHeight),
+            At(new Vector2(r.X, r.Y), z, (float)LabelWidth / AtlasWidth, 1),
+            At(new Vector2(l.X, r.Y), z, 0, 1),
+        ], Vector3.UnitZ);
+        return mesh;
+    }
+
+    private static void Quad(Mesh mesh, Vector2 center, Vector2 half, float z, Func<Vector2, float, float, float, Vertex> at, float u, float v) =>
+        mesh.Polygon(
+        [
+            at(center + new Vector2(-half.X, -half.Y), z, u, v), at(center + new Vector2(half.X, -half.Y), z, u, v),
+            at(center + new Vector2(half.X, half.Y), z, u, v), at(center + new Vector2(-half.X, half.Y), z, u, v),
+        ], Vector3.UnitZ);
+
+    // ---- texture ----
+
+    private static SKBitmap Atlas(CartridgeKind kind, SKBitmap label)
+    {
+        var atlas = new SKBitmap(AtlasWidth, AtlasHeight, SKColorType.Rgba8888, SKAlphaType.Unpremul);
+        using var c = new SKCanvas(atlas);
+        c.Clear(new SKColor(40, 42, 50));
+        using (var art = Images.Cover(label, LabelWidth, LabelHeight, 0.35))
+            c.DrawBitmap(art, 0, 0);
+
+        // The plastic of an N64 cartridge is a little darker than a GBA one.
+        var k = kind == CartridgeKind.Gba ? 1f : 0.88f;
+        // Greys only: every channel of a texel is stored in 4 bits, and unequal channels would tint the steps of a gradient.
+        Cell(c, CellFront, Scale(204, k), Scale(153, k));
+        Cell(c, CellBack, Scale(187, k), Scale(153, k));
+        Cell(c, CellSide, Scale(119, k), Scale(85, k));
+        Cell(c, CellDark, new SKColor(51, 51, 51), new SKColor(34, 34, 34));
+        return atlas;
+    }
+
+    private static SKColor Scale(int grey, float k) => new((byte)(grey * k), (byte)(grey * k), (byte)(grey * k));
+
+    private static void Cell(SKCanvas c, int cell, SKColor top, SKColor bottom)
+    {
+        var rect = new SKRect(StripX, cell * CellHeight, AtlasWidth, (cell + 1) * CellHeight);
+        using var p = new SKPaint { Shader = SKShader.CreateLinearGradient(new SKPoint(0, rect.Top), new SKPoint(0, rect.Bottom), [top, bottom], SKShaderTileMode.Clamp) };
+        c.DrawRect(rect, p);
+    }
+
+    // ---- the file ----
+
+    // Places in the plain model (verified before anything is changed, so a different asset fails loudly instead of producing garbage).
+    private const int DataEnd = 0x14F8;
+    private const int SkeletalAnimations = 0x64;
+    private const int BoneBillboard = 0x1000;
+    private const int IndexCount = 0xE10, IndexPointer = 0xE14, VertexBytes = 0xE48, VertexPointer = 0xE4C;
+    private const int TexturePointer = 0x1054, OldTexture = 0x1580;
+    private const int BoxCenter = 0xD98, BoxSize = 0xDC8;
+    private const int RawBase = 0x1500;
+
+    private static byte[] Assemble(byte[] plain, Mesh mesh, byte[] texels)
+    {
+        Expect(plain, 0, 0x58464743); // "CGFX"
+        Expect(plain, DataEnd, 0x47414D49); // "IMAG"
+        Expect(plain, IndexCount, 6);
+        Expect(plain, VertexBytes, 80);
+        Expect(plain, BoneBillboard, 5);
+        Expect(plain, SkeletalAnimations, 0);
+        if (texels.Length != 65536) throw new InjectorException("The cartridge texture has the wrong size.");
+        if (Ptr(plain, TexturePointer) != OldTexture || Ptr(plain, IndexPointer) != RawBase) throw new InjectorException("The base banner model is not the expected one.");
+
+        var block = AnimationBlock(out var dictionaryAt);
+        var shift = block.Length;
+        var imag = DataEnd + shift;
+
+        // Raw data: indices, vertices, texture (texels on a 0x80 boundary like the original).
+        var indexAt = imag + 8;
+        var vertexAt = Align(indexAt + mesh.Indices.Count, 8);
+        var textureAt = Align(vertexAt + mesh.Vertices.Count * 20, 0x80);
+        var o = new byte[textureAt + texels.Length];
+        plain.AsSpan(0, DataEnd).CopyTo(o);
+        block.CopyTo(o, DataEnd);
+        Bin.Put32(o, imag, 0x47414D49);
+        Bin.Put32(o, imag + 4, (uint)(o.Length - imag));
+        mesh.Indices.CopyTo(o, indexAt);
+        for (var i = 0; i < mesh.Vertices.Count; i++)
+        {
+            var v = mesh.Vertices[i];
+            var at = vertexAt + 20 * i;
+            foreach (var (j, f) in new[] { v.X, v.Y, v.Z, v.U, v.V }.Select((f, j) => (j, f))) BitConverter.GetBytes(f).CopyTo(o, at + 4 * j);
+        }
+        texels.CopyTo(o, textureAt);
+
+        // Retarget what the plain model points at, and fix the sizes.
+        Bin.Put32(o, 0xC, (uint)o.Length);
+        Bin.Put32(o, 0x18, Bin.U32(plain, 0x18) + (uint)shift);
+        Bin.Put32(o, SkeletalAnimations, 1);
+        Bin.Put32(o, SkeletalAnimations + 4, (uint)(DataEnd + dictionaryAt - (SkeletalAnimations + 4)));
+        Bin.Put32(o, BoneBillboard, 0);
+        Bin.Put32(o, IndexCount, (uint)mesh.Indices.Count);
+        Bin.Put32(o, IndexPointer, (uint)(indexAt - IndexPointer));
+        Bin.Put32(o, VertexBytes, (uint)(mesh.Vertices.Count * 20));
+        Bin.Put32(o, VertexPointer, (uint)(vertexAt - VertexPointer));
+        Bin.Put32(o, TexturePointer, (uint)(textureAt - TexturePointer));
+
+        var min = new Vector3(mesh.Vertices.Min(v => v.X), mesh.Vertices.Min(v => v.Y), mesh.Vertices.Min(v => v.Z));
+        var max = new Vector3(mesh.Vertices.Max(v => v.X), mesh.Vertices.Max(v => v.Y), mesh.Vertices.Max(v => v.Z));
+        var center = (min + max) / 2;
+        var size = max - min;
+        PutFloats(o, BoxCenter, center.X, center.Y, center.Z);
+        PutFloats(o, BoxSize, size.X, size.Y, size.Z);
+        return o;
+    }
+
+    private static void PutFloats(byte[] o, int at, params float[] values)
+    {
+        for (var i = 0; i < values.Length; i++) BitConverter.GetBytes(values[i]).CopyTo(o, at + 4 * i);
+    }
+
+    private static void Expect(byte[] d, int at, uint value)
+    {
+        if (at + 4 > d.Length || Bin.U32(d, at) != value) throw new InjectorException("The base banner model is not the expected one.");
+    }
+
+    private static int Ptr(byte[] d, int slot) => slot + (int)Bin.U32(d, slot);
+
+    private static int Align(int v, int a) => (v + a - 1) / a * a;
+
+    private const uint Dict = 0x54434944, Canm = 0x4D4E4143;
+
+    /// <summary>
+    /// The objects added to the data section: the skeletal animation that holds the bone still and then turns it once around
+    /// (a dictionary with one entry for the animation, one for the bone, the element, its key frame group and its curve, and
+    /// the names they use). Every pointer is relative to its own slot, so the block can be placed anywhere. The size is a
+    /// multiple of 0x80, so the raw data after it keeps its alignment.
+    /// </summary>
+    /// <param name="dictionaryAt">Offset of the animation dictionary inside the block.</param>
+    private static byte[] AnimationBlock(out int dictionaryAt)
+    {
+        const int animation = 0x00, animDict = 0x28, elemDict = 0x54, element = 0x80, group = 0xBC, curve = 0xD4, strings = 0x128;
+        const string animName = "COMMON", kindName = "SkeletalAnimation", boneName = "banner";
+        var nameAt = strings;
+        var kindAt = nameAt + animName.Length + 1;
+        var boneAt = kindAt + kindName.Length + 1;
+        var b = new byte[Align(boneAt + boneName.Length + 1, 0x80)];
+
+        void U(int at, uint v) => Bin.Put32(b, at, v);
+        void F(int at, float v) => BitConverter.GetBytes(v).CopyTo(b, at);
+        void P(int slot, int target) => U(slot, (uint)(target - slot));
+        void Text(int at, string s) => System.Text.Encoding.ASCII.GetBytes(s).CopyTo(b, at);
+
+        Text(nameAt, animName);
+        Text(kindAt, kindName);
+        Text(boneAt, boneName);
+
+        U(animation, Canm);
+        U(animation + 4, 0x05000000);
+        P(animation + 8, nameAt);
+        P(animation + 0xC, kindAt);
+        U(animation + 0x10, 1); // loops
+        F(animation + 0x14, EndFrames);
+        U(animation + 0x18, 1);
+        P(animation + 0x1C, elemDict);
+
+        Dictionary(b, animDict, nameAt, animName.Length, animation);
+        Dictionary(b, elemDict, boneAt, boneName.Length, element);
+
+        U(element, 0x03EF0000); // only the rotation about Y exists
+        P(element + 4, boneAt);
+        P(element + 8, boneAt);
+        U(element + 0x10, 5);
+        P(element + 0x14 + 4 * 4, group);
+
+        F(group + 4, EndFrames);
+        U(group + 0xC, 4);
+        U(group + 0x10, 1);
+        P(group + 0x14, curve);
+
+        F(curve + 4, EndFrames);
+        U(curve + 8, 8);
+        U(curve + 0xC, 4);
+        F(curve + 0x10, 1 / EndFrames);
+        var turn = (float)(2 * Math.PI);
+        var keys = new (float Frame, float Value)[] { (0, 0), (RestFrames, 0), (RestFrames + TurnFrames, turn), (EndFrames, turn) };
+        for (var i = 0; i < keys.Length; i++)
+        {
+            F(curve + 0x14 + 16 * i, keys[i].Frame);
+            F(curve + 0x14 + 16 * i + 4, keys[i].Value);
+        }
+        dictionaryAt = animDict;
+        return b;
+    }
+
+    /// <summary>A dictionary with one entry: header, root node, the node of the name.</summary>
+    private static void Dictionary(byte[] b, int at, int name, int nameLength, int obj)
+    {
+        Bin.Put32(b, at, Dict);
+        Bin.Put32(b, at + 4, 0x2C);
+        Bin.Put32(b, at + 8, 1);
+        Bin.Put32(b, at + 0xC, 0xFFFFFFFF);
+        Bin.Put32(b, at + 0x10, 1);
+        // The reference bit of a single name: the highest set bit of its last character, counted from the first character.
+        var last = (uint)b[name + nameLength - 1];
+        Bin.Put32(b, at + 0x1C, (uint)((nameLength - 1) * 8 + 31 - System.Numerics.BitOperations.LeadingZeroCount(last)));
+        Bin.Put32(b, at + 0x20, 0x00010000);
+        Bin.Put32(b, at + 0x24, (uint)(name - (at + 0x24)));
+        Bin.Put32(b, at + 0x28, (uint)(obj - (at + 0x28)));
+    }
+}

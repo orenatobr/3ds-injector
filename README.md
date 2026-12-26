@@ -54,6 +54,24 @@ blocked by Gatekeeper; the command above avoids that. You can also take the file
 | Green frame | both | Recolours the frame of the 3D banner from the template's purple to green. On by default for N64, off for GBA. |
 | Year | both | Written on the banner plate ("Released: 1998"). Filled in for the games the author already had. |
 | Picture | both | A title screen or box art in PNG or JPEG; without one a placeholder is drawn. **Download** looks the ROM's file name up in [libretro-thumbnails](https://github.com/libretro-thumbnails) on GitHub, only when you press it. |
+| Cartridge labels folder | both | A folder of your own pictures (for example a pack of cartridge labels) named like the ROMs. When the ROM is chosen, the picture with the same name is taken for you; a picture you chose by hand is never replaced. Names are compared ignoring case, region tags and punctuation. Subfolders up to three levels deep are searched. |
+| 3D cartridge banner (experimental) | both | The banner is a cartridge (a GBA or an N64 one) with the picture on its label. It rests facing you for five seconds, then turns once around, and repeats. The preview plays exactly that. **Download** then looks for the box art first and crops it to the shape of the label. The icon keeps the Virtual Console frame. Off by default, see below. |
+
+### The 3D cartridge banner
+
+The label of a real cartridge is publisher art that is not in any public collection the app can fetch (libretro-thumbnails has
+box art, title screens and in-game shots, but no cartridge labels), so the picture is whatever you give it: a file you choose, a
+file in your labels folder, or the box art that Download finds, cropped to the 3:2 shape of the label.
+
+The cartridge is drawn by the app. The model of a cartridge in the HOME Menu belongs to Nintendo and is not used: the geometry,
+the texture and the turning animation are written by this app into the plain banner model of bannertool (MIT), so nothing of
+Nintendo's is in it. With a GBA template of yours the template's own sound plays; without one the app's jingle does.
+
+![A GBA and an N64 cartridge at rest, turning and back](docs/screenshots/cartridge.png)
+
+It is marked experimental because **it has not been tried on a console**. The model was checked by reading it back with the app's
+own CGFX reader, which follows the layout of real banners, and by drawing it, but the HOME Menu is stricter than any reader.
+If it misbehaves after installing, delete the title under Settings, Data Management, or install the same game without the option.
 
 N64 ROMs can be `.z64`, `.v64` or `.n64`. The 31 games the author had already installed keep their old title IDs, names and
 years, so reinstalling one replaces it.
@@ -77,7 +95,7 @@ What was checked, and how:
   are covered by unit tests with made-up files. **No GBA CIA from this app has been run on a console or in an emulator yet**: the 3DS
   GBA mode is not emulated by Azahar, so treat the version without a template as experimental until it has been tried.
 - **N64**: re-injecting the ROM of a CIA that ran on a New 3DS reproduces it byte for byte. A CIA made from a different ROM was
-  installed in the Azahar emulator and rendered the game. The 76 unit tests, the self test of the engine and the headless self
+  installed in the Azahar emulator and rendered the game. The unit tests, the self test of the engine and the headless self
   test of the window run on every build, on Linux, macOS and Windows.
 - **Windows**: the exe is built and self tested on a Windows runner in CI; it has not been opened on a desktop by hand.
 

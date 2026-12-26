@@ -30,7 +30,7 @@ public sealed partial class MainWindow : Window
     private N64RomInfo? _n64;
     private uint _suggestedId;
     private byte[]? _picture;
-    private bool _templateOk, _titleEdited, _outEdited, _busy, _loading;
+    private bool _templateOk, _titleEdited, _outEdited, _busy, _loading, _pictureFromFolder;
     private string _autoTitle = "", _autoOut = "";
     private CancellationTokenSource? _preview;
     private readonly BannerAnimator _animator;
@@ -58,6 +58,8 @@ public sealed partial class MainWindow : Window
         PictureBrowse.Click += async (_, _) => await BrowsePictureAsync();
         PictureDownload.Click += async (_, _) => await DownloadPictureAsync();
         PictureClear.Click += (_, _) => SetPicture(null, null);
+        LabelsBrowse.Click += async (_, _) => await BrowseLabelsAsync();
+        LabelsClear.Click += async (_, _) => await SetLabelFolderAsync(null);
         SettingsReset.Click += (_, _) => SettingsBox.Text = N64Settings.Build();
         BuildButton.Click += async (_, _) => await BuildAsync();
         ShowButton.Click += (_, _) => RevealResult();
@@ -68,6 +70,7 @@ public sealed partial class MainWindow : Window
         OutPath.TextChanged += (_, _) => { if (!_loading) _outEdited = (OutPath.Text ?? "") != _autoOut; AfterEdit(); };
         SaveCombo.SelectionChanged += (_, _) => AfterEdit();
         GreenFrame.IsCheckedChanged += (_, _) => AfterEdit();
+        Cartridge.IsCheckedChanged += (_, _) => AfterEdit();
         BigMem.IsCheckedChanged += (_, _) => AfterEdit();
 
         _loading = true;
@@ -76,6 +79,7 @@ public sealed partial class MainWindow : Window
         if (_settings.GbaTemplate is { } t && File.Exists(t)) SetTemplate(t);
         if (!_templateOk) SetStatus(TemplateDot, TemplateStatus, "warn", "Looking for a GBA Virtual Console CIA in your Downloads, Documents and Desktop folders...");
         SwitchMode();
+        _ = SetLabelFolderAsync(_settings.LabelFolder is { } lf && Directory.Exists(lf) ? lf : null);
         if (EmbeddedTemplate() is { } built)
         {
             // a private build with the template inside: nothing to choose
@@ -258,6 +262,7 @@ public sealed partial class MainWindow : Window
             SetStatus(RomDot, RomStatus, "bad", e.Message);
         }
         ApplyId();
+        await TryLabelFromFolderAsync();
         AfterEdit(suggestOutput: true);
     }
 
@@ -291,10 +296,54 @@ public sealed partial class MainWindow : Window
     private void SetPicture(byte[]? data, string? name)
     {
         _picture = data;
+        _pictureFromFolder = false;
         if (data is null) SetStatus(PictureDot, PictureStatus, "", "No picture: a placeholder is drawn");
         else SetStatus(PictureDot, PictureStatus, "good", name ?? "Picture loaded");
         PictureClear.IsEnabled = data is not null;
         AfterEdit();
+    }
+
+    /// <summary>Remembers the folder of label pictures (or forgets it) and uses it for the ROM that is already chosen.</summary>
+    internal async Task SetLabelFolderAsync(string? folder)
+    {
+        _settings.LabelFolder = folder;
+        LabelsClear.IsEnabled = folder is not null;
+        if (folder is null) SetStatus(LabelsDot, LabelsStatus, "", "No folder: nothing is looked up");
+        else if (!Directory.Exists(folder)) SetStatus(LabelsDot, LabelsStatus, "bad", $"{folder} does not exist");
+        else SetStatus(LabelsDot, LabelsStatus, "good", folder);
+        await TryLabelFromFolderAsync();
+    }
+
+    /// <summary>Uses the picture of the labels folder that matches the ROM, unless the user chose another picture.</summary>
+    private async Task TryLabelFromFolderAsync()
+    {
+        if (_settings.LabelFolder is not { } folder || _romPath is not { } rom || (_picture is not null && !_pictureFromFolder)) return;
+        var stem = Path.GetFileNameWithoutExtension(rom);
+        // A big folder can take a moment to walk, so it is not walked on the UI thread.
+        var found = await Task.Run(() => Labels.Find(folder, stem) ?? Labels.Find(folder, CleanTitle(stem)));
+        // The user may have chosen another ROM, another folder or a picture of their own meanwhile.
+        if (_romPath != rom || _settings.LabelFolder != folder || (_picture is not null && !_pictureFromFolder)) return;
+        if (found is null)
+        {
+            if (_pictureFromFolder) SetPicture(null, null);
+            SetStatus(LabelsDot, LabelsStatus, "warn", $"No picture named like \"{stem}\" in {folder}");
+            return;
+        }
+        try
+        {
+            SetPicture(await File.ReadAllBytesAsync(found), $"From your folder: {Path.GetFileName(found)}");
+            _pictureFromFolder = true;
+            SetStatus(LabelsDot, LabelsStatus, "good", $"{Path.GetFileName(found)} (from {folder})");
+        }
+        catch (IOException e) { SetStatus(LabelsDot, LabelsStatus, "bad", e.Message); }
+    }
+
+    private async Task BrowseLabelsAsync()
+    {
+        var options = new FolderPickerOpenOptions { Title = "Choose the folder with the label pictures", AllowMultiple = false };
+        if (_settings.LabelFolder is { } f && Directory.Exists(f)) options.SuggestedStartLocation = await StorageProvider.TryGetFolderFromPathAsync(f);
+        var folders = await StorageProvider.OpenFolderPickerAsync(options);
+        if (folders.Count > 0 && folders[0].TryGetLocalPath() is { } path) await SetLabelFolderAsync(path);
     }
 
     private async Task DownloadPictureAsync()
@@ -304,9 +353,10 @@ public sealed partial class MainWindow : Window
         SetStatus(PictureDot, PictureStatus, "", "Looking it up...");
         try
         {
-            var data = await Covers.TryDownloadAsync(Http, Mode, Path.GetFileNameWithoutExtension(_romPath));
+            var cover = Cartridge.IsChecked == true;
+            var data = await Covers.TryDownloadAsync(Http, Mode, Path.GetFileNameWithoutExtension(_romPath), cover);
             if (data is null) SetStatus(PictureDot, PictureStatus, "warn", "Nothing found under that name. Choose a picture yourself.");
-            else SetPicture(data, "Downloaded title screen");
+            else SetPicture(data, cover ? "Downloaded box art (cropped to the label)" : "Downloaded title screen");
         }
         catch (Exception e) when (e is HttpRequestException or TaskCanceledException)
         {
@@ -419,6 +469,7 @@ public sealed partial class MainWindow : Window
     {
         System = Mode, Title = string.IsNullOrWhiteSpace(TitleBox.Text) ? "Game name" : TitleBox.Text!.Trim(), TemplatePath = _templateOk ? _templatePath : null,
         Picture = _picture, Year = string.IsNullOrWhiteSpace(YearBox.Text) ? null : YearBox.Text!.Trim(), GreenFrame = GreenFrame.IsChecked == true,
+        Cartridge = Cartridge.IsChecked == true,
     };
 
     // ---- build ---------------------------------------------------------------------------------------------------
@@ -441,7 +492,7 @@ public sealed partial class MainWindow : Window
                 var req = new GbaRequest
                 {
                     RomPath = _romPath!, TemplatePath = _templateOk ? _templatePath : null, OutputPath = OutPath.Text!.Trim(), Title = title, UniqueId = id,
-                    Save = ChosenSave, Picture = _picture, Year = year, GreenFrame = GreenFrame.IsChecked == true,
+                    Save = ChosenSave, Picture = _picture, Year = year, GreenFrame = GreenFrame.IsChecked == true, Cartridge = Cartridge.IsChecked == true,
                 };
                 job = () => Injection.RunGba(req, log);
             }
@@ -452,6 +503,7 @@ public sealed partial class MainWindow : Window
                     RomPath = _romPath!, OutputPath = OutPath.Text!.Trim(), Title = title, UniqueId = id, BigMemory = BigMem.IsChecked == true,
                     Settings = SettingsBox.Text is { Length: > 0 } s && s != N64Settings.Build() ? s.Replace("\r\n", "\n") : null,
                     TemplatePath = _templateOk ? _templatePath : null, Picture = _picture, Year = year, GreenFrame = GreenFrame.IsChecked == true,
+                    Cartridge = Cartridge.IsChecked == true,
                 };
                 job = () => Injection.RunN64(req, log);
             }
@@ -502,6 +554,9 @@ public sealed partial class MainWindow : Window
     internal bool UsePicture(byte[] data) { SetPicture(data, "test"); return _picture is not null; }
     internal void ClearPicture() => SetPicture(null, null);
     internal bool TemplateChosen => _templateOk;
+    internal void SetCartridge(bool on) => Cartridge.IsChecked = on;
+    internal bool PictureFromFolder => _picture is not null && _pictureFromFolder;
+    internal Task UseLabelFolderAsync(string? folder) => SetLabelFolderAsync(folder);
     internal void ClearTemplate() { _templatePath = null; _templateOk = false; TemplatePath.Text = ""; AfterEdit(); }
     internal bool IconShown => IconPreview.Source is not null && BannerPreview.Source is not null;
 }

@@ -5,6 +5,26 @@ project uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-26
+
+### Added
+
+- **3D cartridge banner (experimental, off by default).** The banner can be a cartridge, a GBA one or an N64 one, with the game's
+  picture on its label. It rests facing the front for five seconds, then turns once around, and loops. The window previews
+  exactly that animation. The cartridge, its texture and its turning animation are made by the app and written into the plain
+  banner model of bannertool (MIT); nothing of Nintendo's is used. With a GBA template of yours the template's sound plays,
+  otherwise the app's jingle. It was checked by reading it back with the app's CGFX reader and by drawing it, and **has not been
+  tried on a console**.
+- **Cartridge labels folder.** Choose a folder of your own pictures named like the ROMs (for example a pack of cartridge labels);
+  the picture with the ROM's name is taken when the ROM is chosen. A picture chosen by hand is never replaced.
+- **Download for a cartridge label.** With the 3D cartridge option, Download looks for the box art first (instead of the title
+  screen) and the picture is cropped to the 3:2 shape of the label. The public thumbnail collection has no cartridge labels, so
+  box art is the closest it can fetch.
+
+### Changed
+
+- Long status lines in the window (the template, the picture, the labels folder) wrap instead of running under the buttons.
+
 ## [1.4.0] - 2026-12-25
 
 ### Added
