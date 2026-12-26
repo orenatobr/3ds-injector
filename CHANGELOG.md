@@ -11,7 +11,13 @@ project uses [semantic versioning](https://semver.org/).
 
 - **N64 CIAs need a New 3DS.** Every N64 CIA is now built in ctr64's 178 MB memory mode, so none of them runs on an Old 3DS any
   more. The "178 MB memory mode" checkbox and `N64Request.BigMemory` are gone, and the N64 panel of the window says
-  `New 3DS only.`
+  `New 3DS only.` CIAs made with an earlier version keep working on an Old 3DS; to make new N64 CIAs for it, keep using
+  version 1.9.0.
+- **Saves of the 31 known N64 games may need renaming.** These games now use a fixed ROM name inside the CIA (for example
+  `Super Mario 64 (USA)`; the list is `N64Catalog.RomNames` in `src/Injector.Core/N64/N64Catalog.cs`). If you built a CIA of one of
+  them with an earlier version from a file with another name (for example `sm64.z64`), the rebuilt CIA keeps the same title ID and
+  replaces the old title, but ctr64 now looks for the save and the `games/<ROM>.txt` file under the new name. Rename the old ones
+  in `sdmc:/3ds/ctr64/` (the `saves` and `games` folders) to the new name.
 
 ### Changed
 

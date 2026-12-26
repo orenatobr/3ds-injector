@@ -38,12 +38,15 @@ from. `patch -p1 < ctr64-3ds-injector.patch` in a prepared upstream tree gives t
 It clones upstream, applies both patches, compiles in Docker (about 1.5 GB of downloads the first time) and runs makerom, leaving
 `ctr64.elf` and `ctr64.cia`. Turn that CIA into a template with
 
-    dotnet run tools/make-template.cs -- out/ctr64.cia src/Injector.Core/Assets/ctr64-template.cia
+    cp src/Injector.Core/Assets/ctr64-template.cia /tmp/old-template.cia
+    dotnet run tools/make-template.cs -- out/ctr64.cia src/Injector.Core/Assets/ctr64-template.cia /tmp/old-template.cia
+
+The third argument is the CIA whose icon the template keeps, so the build's own icon does not replace the neutral one.
 
 The shipped template was built earlier from the same sources with the same compiler image, but the devkitPro libraries that
 `build.sh` installs inside it are not pinned and have moved on, so the bytes of the code differ slightly from what `build.sh`
-produces today. A CIA made from a fresh rebuild was checked to boot and render in the
-Azahar emulator; the CIAs of the shipped template ran on a New 3DS.
+produces today. A fresh rebuild of the earlier patch (the 15-file one) was checked to boot and
+render in the Azahar emulator; the current patch has not been rebuilt yet. The CIAs of the shipped template ran on a New 3DS.
 
 ## Not part of the project
 

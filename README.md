@@ -48,7 +48,7 @@ blocked by Gatekeeper; the command above avoids that. You can also take the file
 | Option | Where | What it does |
 |---|---|---|
 | Save memory | GBA | Detected from the ROM (SRAM, EEPROM, Flash, clock). EEPROM games do not say if they have 8 or 64 KiB, so 8 KiB is assumed; if saving fails, choose 64 KiB. |
-| Game settings | N64 | `settings.txt` of the game: filter, frame skip, button map and the rest. ctr64 also edits it from its own menu on the console. A few games start with their own defaults (Pokémon Stadium 2 has frame skip off). |
+| Game settings | N64 | `settings.txt` of the game: filter, frame skip, button map and the rest. ctr64 also edits it from its own menu on the console. Some games can start with their own defaults, for example Pokémon Stadium 2 (frame skip off). |
 | Year | both | Written on the banner plate ("Released: 1998"). Filled in for the games the author already had. |
 | Picture | both | A title screen or box art in PNG or JPEG; without one a placeholder is drawn. **Download** looks the ROM's file name up in [libretro-thumbnails](https://github.com/libretro-thumbnails) on GitHub, only when you press it. |
 | Cartridge labels folder | both | A folder of your own pictures (for example a pack of cartridge labels) named like the ROMs. When the ROM is chosen, the picture with the same name is taken for you; a picture you chose by hand is never replaced. Names are compared ignoring case, region tags and punctuation. Subfolders up to three levels deep are searched. |
@@ -56,7 +56,10 @@ blocked by Gatekeeper; the command above avoids that. You can also take the file
 
 Two things to know about the N64 settings on the console. The settings of a `games/<ROM>.txt` file that already exists on the SD
 card win over the ones inside the CIA, so a new default (for example the frame skip of Pokémon Stadium 2) does not show on a
-console that already has that file: delete the file to get it. And do not use `sdmc:/3ds/ctr64/r32.txt` with these CIAs: the
+console that already has that file: delete the file to get it. The 31 known games use a fixed ROM name inside the CIA (for example
+`Super Mario 64 (USA)`; the list is `N64Catalog.RomNames` in `src/Injector.Core/N64/N64Catalog.cs`). If you made a CIA of one of
+them with an earlier version from a file with another name, rename that game's save and its `games/<ROM>.txt` in
+`sdmc:/3ds/ctr64/` (the `saves` and `games` folders) to the new name. And do not use `sdmc:/3ds/ctr64/r32.txt` with these CIAs: the
 32-bit mode stubs cannot reach their 32 MB translation cache.
 
 ### The 3D cartridge banner
