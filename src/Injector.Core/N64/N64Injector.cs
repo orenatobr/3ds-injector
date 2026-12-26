@@ -18,7 +18,7 @@ public sealed class N64Options
     /// <summary>Use the 178 MB application memory mode (New 3DS only). Must be <c>true</c> for the shipped template, whose 32 MB code cache needs that mode; <c>false</c> only exists to reproduce CIAs of earlier versions (the reference tests).</summary>
     public bool BigMemory { get; init; }
 
-    /// <summary>The contents of <c>settings.txt</c>; <c>null</c> uses <see cref="N64Settings.Build"/>.</summary>
+    /// <summary>The contents of <c>settings.txt</c>; <c>null</c> uses the game's default, <see cref="N64Settings.For(ulong)"/> with the ROM's CRC.</summary>
     public string? Settings { get; init; }
 
     /// <summary>Replacement SMDH; <c>null</c> keeps the template's.</summary>
@@ -50,7 +50,7 @@ public static class N64Injector
 
         var fileName = SafeName(o.RomName) + ".z64";
         ncch.RomFs = RomFsBuilder.Build([
-            ("settings.txt", Encoding.UTF8.GetBytes(o.Settings ?? N64Settings.Build())),
+            ("settings.txt", Encoding.UTF8.GetBytes(o.Settings ?? N64Settings.For(N64RomInfo.Read(z64).Crc))),
             ("game/" + fileName, z64),
         ]);
         if (o.Smdh is { } smdh) ncch.ExeFs.Set("icon", smdh);

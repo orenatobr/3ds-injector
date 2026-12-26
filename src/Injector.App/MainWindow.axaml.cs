@@ -28,6 +28,7 @@ public sealed partial class MainWindow : Window
     private string? _romPath, _lastResult;
     private GbaRomInfo? _gba;
     private N64RomInfo? _n64;
+    private string _defaultSettings = N64Settings.Build(); // what the settings box shows until the user edits it
     private uint _suggestedId;
     private byte[]? _picture;
     private bool _titleEdited, _outEdited, _busy, _loading, _pictureFromFolder;
@@ -47,7 +48,7 @@ public sealed partial class MainWindow : Window
         VersionText.Text = $"Version {Version}. Game Boy Advance and Nintendo 64 games as installable 3DS titles.";
         SaveCombo.ItemsSource = new[] { "Automatic (detected from the ROM)" }.Concat(Enum.GetValues<GbaSave>().Select(SaveName)).ToList();
         SaveCombo.SelectedIndex = 0;
-        SettingsBox.Text = N64Settings.Build();
+        SettingsBox.Text = _defaultSettings;
 
         ModeGba.IsCheckedChanged += (_, _) => { if (ModeGba.IsChecked == true) SwitchMode(); };
         ModeN64.IsCheckedChanged += (_, _) => { if (ModeN64.IsChecked == true) SwitchMode(); };
@@ -59,7 +60,7 @@ public sealed partial class MainWindow : Window
         PictureClear.Click += (_, _) => SetPicture(null, null);
         LabelsBrowse.Click += async (_, _) => await BrowseLabelsAsync();
         LabelsClear.Click += async (_, _) => await SetLabelFolderAsync(null);
-        SettingsReset.Click += (_, _) => SettingsBox.Text = N64Settings.Build();
+        SettingsReset.Click += (_, _) => SettingsBox.Text = _defaultSettings;
         BuildButton.Click += async (_, _) => await BuildAsync();
         ShowButton.Click += (_, _) => RevealResult();
         TitleBox.TextChanged += (_, _) => { if (!_loading) _titleEdited = (TitleBox.Text ?? "") != _autoTitle; AfterEdit(suggestOutput: true); };
@@ -114,6 +115,7 @@ public sealed partial class MainWindow : Window
         var gba = Mode == GameSystem.Gba;
         _settings.Mode = gba ? "gba" : "n64";
         _romPath = null; _gba = null; _n64 = null; _titleEdited = _outEdited = false;
+        UseDefaultSettings(N64Settings.Build());
         RomPath.Text = ""; TitleBox.Text = ""; YearBox.Text = ""; OutPath.Text = ""; _autoTitle = _autoOut = ""; _picture = null; _lastResult = null;
         ResultText.Text = ""; NotesList.ItemsSource = null; LogBox.Text = ""; ShowButton.IsVisible = false;
         SetStatus(RomDot, RomStatus, "", gba ? "No ROM chosen" : "No ROM chosen");
@@ -198,6 +200,7 @@ public sealed partial class MainWindow : Window
             {
                 var z64 = N64RomInfo.ToBigEndian(data);
                 _n64 = N64RomInfo.Read(z64);
+                UseDefaultSettings(N64Settings.For(_n64.Crc));
                 _suggestedId = Injection.SuggestN64Id(z64);
                 var known = N64Catalog.Known.TryGetValue(_n64.Crc, out var k) ? k : default;
                 SetStatus(RomDot, RomStatus, "good", $"{(_n64.InternalName.Length > 0 ? _n64.InternalName : "N64 ROM")}, {data.Length / 1024.0 / 1024.0:0.#} MiB");
@@ -208,11 +211,19 @@ public sealed partial class MainWindow : Window
         catch (Exception e) when (e is InjectorException or IOException or UnauthorizedAccessException)
         {
             _gba = null; _n64 = null;
+            UseDefaultSettings(N64Settings.Build());
             SetStatus(RomDot, RomStatus, "bad", e.Message);
         }
         ApplyId();
         await TryLabelFromFolderAsync();
         AfterEdit(suggestOutput: true);
+    }
+
+    /// <summary>Makes <paramref name="text"/> the default of the settings box; the box follows it unless the user edited it.</summary>
+    private void UseDefaultSettings(string text)
+    {
+        if (SettingsBox.Text == _defaultSettings) SettingsBox.Text = text;
+        _defaultSettings = text;
     }
 
     private void SetDefaults(string title)
@@ -405,7 +416,7 @@ public sealed partial class MainWindow : Window
                 var req = new N64Request
                 {
                     RomPath = _romPath!, OutputPath = OutPath.Text!.Trim(), Title = title, UniqueId = id,
-                    Settings = SettingsBox.Text is { Length: > 0 } s && s != N64Settings.Build() ? s.Replace("\r\n", "\n") : null,
+                    Settings = SettingsBox.Text is { Length: > 0 } s && s != _defaultSettings ? s.Replace("\r\n", "\n") : null,
                     Picture = _picture, Year = year,
                     Cartridge = Cartridge.IsChecked == true,
                 };
@@ -455,6 +466,8 @@ public sealed partial class MainWindow : Window
     internal bool CanBuild => BuildButton.IsEnabled;
     internal string Hint => BuildHint.Text ?? "";
     internal string RomStatusText => RomStatus.Text ?? "";
+    internal string SettingsValue => SettingsBox.Text ?? "";
+    internal void SetSettings(string t) => SettingsBox.Text = t;
     internal bool UsePicture(byte[] data) { SetPicture(data, "test"); return _picture is not null; }
     internal void ClearPicture() => SetPicture(null, null);
     internal void SetCartridge(bool on) => Cartridge.IsChecked = on;

@@ -39,4 +39,11 @@ public static class N64Catalog
         [0x2337D8E86B8E7CEC] = (0xF771D, "Yoshi's Story", 1998),
         [0x41F2B98FB458B466] = (0xF771E, "Perfect Dark", 2000),
     };
+
+    /// <summary>Per-game replacements for keys of <see cref="N64Settings.Recommended"/>, by header CRC.</summary>
+    public static readonly IReadOnlyDictionary<ulong, IReadOnlyDictionary<string, string>> SettingsOverrides = new Dictionary<ulong, IReadOnlyDictionary<string, string>>
+    {
+        // Pokemon Stadium 2: ctr64's compatibility measurements used frameskip=0 for this game.
+        [0x03571182892FD06D] = new Dictionary<string, string> { ["frameskip"] = "0" },
+    };
 }

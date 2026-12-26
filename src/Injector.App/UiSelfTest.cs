@@ -109,6 +109,20 @@ internal static class UiSelfTest
             await Pump();
             var refused = await w.BuildAsync();
             Check("refuses to overwrite the ROM", refused is null);
+
+            // per-game settings: the box follows the loaded ROM until the user edits it
+            Check("an ordinary N64 ROM shows the recommended frame skip", w.SettingsValue.Contains("frameskip=4\n"));
+            var stadium2 = Path.Combine(dir, "Stadium 2 (USA).z64");
+            var stadium2Rom = Synthetic.N64Rom(0x30000);
+            Bin.Put64Be(stadium2Rom, 0x10, 0x03571182892FD06D);
+            File.WriteAllBytes(stadium2, stadium2Rom);
+            await w.LoadRomAsync(stadium2);
+            Check("Pokemon Stadium 2 shows frame skip off", w.SettingsValue.Contains("frameskip=0\n") && !w.SettingsValue.Contains("frameskip=4"));
+            await w.LoadRomAsync(n64);
+            Check("loading another ROM brings the default back", w.SettingsValue.Contains("frameskip=4\n"));
+            w.SetSettings("frameskip=2\n");
+            await w.LoadRomAsync(stadium2);
+            Check("settings edited by hand survive loading a ROM", w.SettingsValue == "frameskip=2\n");
         }
         catch (Exception e)
         {
