@@ -15,7 +15,7 @@ public sealed class N64Options
     /// <summary>File name of the ROM without extension; ctr64 keeps this game's settings in <c>games/&lt;name&gt;.txt</c> on the SD card.</summary>
     public required string RomName { get; init; }
 
-    /// <summary>Use the 178 MB application memory mode (New 3DS only); ctr64 recommends it for 64 MiB ROMs.</summary>
+    /// <summary>Use the 178 MB application memory mode (New 3DS only). Must be <c>true</c> for the shipped template, whose 32 MB code cache needs that mode; <c>false</c> only exists to reproduce CIAs of earlier versions (the reference tests).</summary>
     public bool BigMemory { get; init; }
 
     /// <summary>The contents of <c>settings.txt</c>; <c>null</c> uses <see cref="N64Settings.Build"/>.</summary>
