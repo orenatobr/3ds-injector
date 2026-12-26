@@ -47,11 +47,10 @@ blocked by Gatekeeper; the command above avoids that. You can also take the file
 | Save memory | GBA | Detected from the ROM (SRAM, EEPROM, Flash, clock). EEPROM games do not say if they have 8 or 64 KiB, so 8 KiB is assumed; if saving fails, choose 64 KiB. |
 | 178 MB memory mode | N64 | New 3DS only. ctr64 recommends it for 64 MiB games such as Conker's Bad Fur Day and Pokémon Stadium 2. Checked for you when the ROM is 64 MiB. |
 | Game settings | N64 | `settings.txt` of the game: filter, frame skip, button map and the rest. ctr64 also edits it from its own menu on the console. |
-| Green frame | both | Recolours the frame of the banner from purple to green. On by default for N64, off for GBA. |
 | Year | both | Written on the banner plate ("Released: 1998"). Filled in for the games the author already had. |
 | Picture | both | A title screen or box art in PNG or JPEG; without one a placeholder is drawn. **Download** looks the ROM's file name up in [libretro-thumbnails](https://github.com/libretro-thumbnails) on GitHub, only when you press it. |
 | Cartridge labels folder | both | A folder of your own pictures (for example a pack of cartridge labels) named like the ROMs. When the ROM is chosen, the picture with the same name is taken for you; a picture you chose by hand is never replaced. Names are compared ignoring case, region tags and punctuation. Subfolders up to three levels deep are searched. |
-| 3D cartridge banner (experimental) | both | The banner is a cartridge (a GBA or an N64 one) with the picture on its label. It rests facing you for five seconds, then turns once around, and repeats. The preview plays exactly that. **Download** then looks for the box art first and crops it to the shape of the label. The icon keeps the Virtual Console frame. Off by default, see below. |
+| 3D cartridge banner | both | **On by default.** The banner is a cartridge (a GBA or an N64 one) with the picture on its label and, under it, a plate with the console, the name and the year. It rests facing you for five seconds, then turns once around (plate included), and repeats. The preview plays exactly that. **Download** then looks for the box art first and crops it to the shape of the label. The icon keeps the Virtual Console frame. Untick it for a flat banner in the Virtual Console style (purple frame for GBA, green for N64). See below. |
 
 ### The 3D cartridge banner
 
@@ -62,13 +61,13 @@ taller than wide on an N64 one).
 
 The cartridge is drawn by the app. The model of a cartridge in the HOME Menu belongs to Nintendo and is not used: the geometry,
 the texture and the turning animation are written by this app into the plain banner model of bannertool (MIT), so nothing of
-Nintendo's is in it. The sound is the app's own jingle.
+Nintendo's is in it. The name plate is drawn by the app too, on the same texture. The sound is the app's own jingle.
 
 ![A GBA and an N64 cartridge at rest, turning and back](docs/screenshots/cartridge.png)
 
-It is marked experimental because **it has not been tried on a console**. The model was checked by reading it back with the app's
+**It has not been tried on a console yet.** The model was checked by reading it back with the app's
 own CGFX reader, which follows the layout of real banners, and by drawing it, but the HOME Menu is stricter than any reader.
-If it misbehaves after installing, delete the title under Settings, Data Management, or install the same game without the option.
+If it misbehaves after installing, delete the title under Settings, Data Management, and install the same game with the option unticked.
 
 N64 ROMs can be `.z64`, `.v64` or `.n64`. The 31 games the author had already installed keep their old title IDs, names and
 years, so reinstalling one replaces it.

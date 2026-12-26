@@ -23,11 +23,9 @@ public sealed class GbaRequest
     public byte[]? Picture { get; init; }
     /// <summary>Release year for the banner plate.</summary>
     public string? Year { get; init; }
-    /// <summary>Recolour the frame of the banner green instead of purple.</summary>
-    public bool GreenFrame { get; init; }
     /// <summary>Publisher line of the SMDH.</summary>
     public string Publisher { get; init; } = "Game Boy Advance";
-    /// <summary>Experimental: the banner is the app's own 3D cartridge with the picture on its label, instead of the Virtual Console card.</summary>
+    /// <summary>The banner is the app's own 3D cartridge with the picture on its label and a name plate under it, instead of the flat Virtual Console style card.</summary>
     public bool Cartridge { get; init; }
 }
 
@@ -50,9 +48,7 @@ public sealed class N64Request
     public byte[]? Picture { get; init; }
     /// <summary>Release year for the banner plate.</summary>
     public string? Year { get; init; }
-    /// <summary>Recolour the frame of the banner model green (the N64 colour).</summary>
-    public bool GreenFrame { get; init; } = true;
-    /// <summary>Experimental: the banner is the app's own 3D cartridge with the picture on its label, instead of the Virtual Console card.</summary>
+    /// <summary>The banner is the app's own 3D cartridge with the picture on its label and a name plate under it, instead of the flat Virtual Console style card.</summary>
     public bool Cartridge { get; init; }
 }
 
@@ -99,11 +95,9 @@ public static class Injection
         public byte[]? Picture { get; init; }
         /// <summary>Release year for the plate.</summary>
         public string? Year { get; init; }
-        /// <summary>Recolour the frame green.</summary>
-        public bool GreenFrame { get; init; }
         /// <summary>Publisher line.</summary>
         public string? Publisher { get; init; }
-        /// <summary>Experimental: draw the app's own 3D cartridge banner (the picture goes on its label).</summary>
+        /// <summary>Draw the app's own 3D cartridge banner (the picture goes on its label, the name and year on a plate under it).</summary>
         public bool Cartridge { get; init; }
     }
 
@@ -130,10 +124,10 @@ public static class Injection
         var icon = Styles.Icon(shot);
         if (a.Cartridge)
         {
-            var banner = CartridgeBanner.Build(gba ? CartridgeKind.Gba : CartridgeKind.N64, shot);
+            var banner = CartridgeBanner.Build(gba ? CartridgeKind.Gba : CartridgeKind.N64, shot, a.Title, a.Year);
             return new ArtSet(Smdh.Build(baseSmdh, a.Title, a.Title, publisher, icon), banner.Build(), icon, CartridgeFrame(banner));
         }
-        var flat = Styles.Banner(shot, a.Title, a.Year, tag, a.GreenFrame);
+        var flat = Styles.Banner(shot, a.Title, a.Year, tag, green: !gba);
         return new ArtSet(Smdh.Build(baseSmdh, a.Title, a.Title, publisher, icon), Banner.FromImage(flat).Build(), icon, flat);
     }
 
@@ -159,7 +153,7 @@ public static class Injection
         log?.Report("Drawing the icon and banner");
         using var art = MakeArt(new ArtInputs
         {
-            System = GameSystem.Gba, Title = r.Title, Picture = r.Picture, Year = r.Year, GreenFrame = r.GreenFrame, Publisher = r.Publisher, Cartridge = r.Cartridge,
+            System = GameSystem.Gba, Title = r.Title, Picture = r.Picture, Year = r.Year, Publisher = r.Publisher, Cartridge = r.Cartridge,
         });
 
         var id = r.UniqueId ?? SuggestId(rom, GbaIdFirst, GbaIdLast);
@@ -179,7 +173,7 @@ public static class Injection
         log?.Report("Drawing the icon and banner");
         using var art = MakeArt(new ArtInputs
         {
-            System = GameSystem.N64, Title = r.Title, Picture = r.Picture, Year = r.Year, GreenFrame = r.GreenFrame, Cartridge = r.Cartridge,
+            System = GameSystem.N64, Title = r.Title, Picture = r.Picture, Year = r.Year, Cartridge = r.Cartridge,
         });
 
         var id = r.UniqueId ?? SuggestN64Id(z64);

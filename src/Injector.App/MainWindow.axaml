@@ -112,10 +112,9 @@
                 <Border Classes="stepnum"><TextBlock Text="2" /></Border>
                 <TextBlock Classes="h2" Text="Banner and icon picture" VerticalAlignment="Center" />
               </StackPanel>
-              <CheckBox Name="GreenFrame" Content="Green frame (the N64 colour) instead of purple" />
               <StackPanel Spacing="4">
-                <CheckBox Name="Cartridge" Content="3D cartridge banner (experimental)" />
-                <TextBlock Classes="sub warn" TextWrapping="Wrap" Text="The HOME Menu shows a cartridge with the game's label that rests facing you for a few seconds and then turns once around. The app draws the model itself and the preview is what it will show, but this has not been tried on a console yet: if the HOME Menu misbehaves after installing, delete the title in Settings, Data Management." />
+                <CheckBox Name="Cartridge" Content="3D cartridge banner" IsChecked="True" />
+                <TextBlock Classes="sub" TextWrapping="Wrap" Text="The HOME Menu shows a cartridge with the game's label and, under it, a plate with the console, the name and the year. It rests facing you for a few seconds and then turns once around. Untick it for a flat banner in the Virtual Console style." />
               </StackPanel>
               <StackPanel Spacing="4">
                 <TextBlock Classes="label" Text="Picture (title screen or box art)" />

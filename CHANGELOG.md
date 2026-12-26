@@ -5,6 +5,25 @@ project uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-12-26
+
+### Added
+
+- **A name plate under the 3D cartridge** (GBA and N64): the white plate of the banner with the console tag in a grey badge and the
+  name and year of the game, as in the flat banner. It is part of the model, so it turns with the cartridge, and its back shows the
+  plate the right way round, so the name can be read all through the turn. The cartridge is scaled down a little to leave room for it.
+
+### Changed
+
+- **The 3D cartridge banner is now on by default and no longer called experimental** in the window. The flat Virtual Console style
+  banner is one untick away. It has still not been tried on a console, which the README and the release notes say.
+- The texture of the cartridge model is 256x256 instead of 256x128 (label, plate and plain greys). The label of a GBA cartridge got
+  more pixels (240x160, 3:2) and so did the N64 one (140x160).
+
+### Removed
+
+- The "Green frame" option. The flat banner has the frame of its system: purple for GBA, green for N64.
+
 ## [1.6.0] - 2026-12-26
 
 ### Removed

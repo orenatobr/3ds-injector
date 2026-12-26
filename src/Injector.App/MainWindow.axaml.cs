@@ -68,7 +68,6 @@ public sealed partial class MainWindow : Window
         IdBox.TextChanged += (_, _) => AfterEdit();
         OutPath.TextChanged += (_, _) => { if (!_loading) _outEdited = (OutPath.Text ?? "") != _autoOut; AfterEdit(); };
         SaveCombo.SelectionChanged += (_, _) => AfterEdit();
-        GreenFrame.IsCheckedChanged += (_, _) => AfterEdit();
         Cartridge.IsCheckedChanged += (_, _) => AfterEdit();
         BigMem.IsCheckedChanged += (_, _) => AfterEdit();
 
@@ -122,7 +121,6 @@ public sealed partial class MainWindow : Window
         SetPicture(null, null);
         SavePanel.IsVisible = gba;
         N64Panel.IsVisible = !gba;
-        GreenFrame.IsChecked = !gba;   // N64 titles get the green frame, GBA ones the purple one
         RomBrowseText.Text = "Browse";
         SaveHint.Text = "";
         _loading = false;
@@ -377,7 +375,7 @@ public sealed partial class MainWindow : Window
     private Injection.ArtInputs CurrentArt() => new()
     {
         System = Mode, Title = string.IsNullOrWhiteSpace(TitleBox.Text) ? "Game name" : TitleBox.Text!.Trim(),
-        Picture = _picture, Year = string.IsNullOrWhiteSpace(YearBox.Text) ? null : YearBox.Text!.Trim(), GreenFrame = GreenFrame.IsChecked == true,
+        Picture = _picture, Year = string.IsNullOrWhiteSpace(YearBox.Text) ? null : YearBox.Text!.Trim(),
         Cartridge = Cartridge.IsChecked == true,
     };
 
@@ -401,7 +399,7 @@ public sealed partial class MainWindow : Window
                 var req = new GbaRequest
                 {
                     RomPath = _romPath!, OutputPath = OutPath.Text!.Trim(), Title = title, UniqueId = id,
-                    Save = ChosenSave, Picture = _picture, Year = year, GreenFrame = GreenFrame.IsChecked == true, Cartridge = Cartridge.IsChecked == true,
+                    Save = ChosenSave, Picture = _picture, Year = year, Cartridge = Cartridge.IsChecked == true,
                 };
                 job = () => Injection.RunGba(req, log);
             }
@@ -411,7 +409,7 @@ public sealed partial class MainWindow : Window
                 {
                     RomPath = _romPath!, OutputPath = OutPath.Text!.Trim(), Title = title, UniqueId = id, BigMemory = BigMem.IsChecked == true,
                     Settings = SettingsBox.Text is { Length: > 0 } s && s != N64Settings.Build() ? s.Replace("\r\n", "\n") : null,
-                    Picture = _picture, Year = year, GreenFrame = GreenFrame.IsChecked == true,
+                    Picture = _picture, Year = year,
                     Cartridge = Cartridge.IsChecked == true,
                 };
                 job = () => Injection.RunN64(req, log);

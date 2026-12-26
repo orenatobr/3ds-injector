@@ -38,7 +38,7 @@ public class CartridgeTests
     public void Model_reads_back_with_a_cartridge_and_a_turning_animation(CartridgeKind kind)
     {
         using var label = Colors();
-        var model = Assert.Single(new Cgfx(CartridgeBanner.BuildModel(kind, label)).Models());
+        var model = Assert.Single(new Cgfx(CartridgeBanner.BuildModel(kind, label, "My Game", "1999")).Models());
 
         var bone = Assert.Single(model.Bones);
         Assert.Equal(0, bone.Billboard); // the plain model's bone turns to face the camera, a cartridge must not
@@ -70,14 +70,14 @@ public class CartridgeTests
     public void File_sizes_and_sections_are_consistent(CartridgeKind kind)
     {
         using var label = Colors();
-        var d = CartridgeBanner.BuildModel(kind, label);
+        var d = CartridgeBanner.BuildModel(kind, label, "My Game", "1999");
         Assert.Equal((uint)d.Length, Bin.U32(d, 0xC));
         var imag = 0x14 + (int)Bin.U32(d, 0x18);
         Assert.Equal("IMAG", System.Text.Encoding.ASCII.GetString(d, imag, 4));
         Assert.Equal((uint)(d.Length - imag), Bin.U32(d, imag + 4));
         var tex = Assert.Single(new Cgfx(d).Textures());
         Assert.Equal("COMMON1", tex.Key);
-        Assert.Equal((256, 128, PicaFormat.Rgba4), (tex.Value.Width, tex.Value.Height, tex.Value.Format));
+        Assert.Equal((256, 256, PicaFormat.Rgba4), (tex.Value.Width, tex.Value.Height, tex.Value.Format));
         Assert.Equal(0, tex.Value.Offset % 0x80); // the texels keep the alignment of the original
         Assert.Equal(d.Length, tex.Value.Offset + tex.Value.Size);
     }
@@ -87,24 +87,40 @@ public class CartridgeTests
     public void The_label_is_upright_and_the_cartridge_rests_then_turns_around_and_back(CartridgeKind kind)
     {
         using var label = Colors();
-        var banner = CartridgeBanner.Build(kind, label);
+        var banner = CartridgeBanner.Build(kind, label, "My Game", "1999");
         using var scene = BannerScene.Load(banner);
         Assert.Equal(10, scene.Duration, 1);
 
-        SKColor At(SKBitmap f, int dx, int dy) => f.GetPixel(f.Width / 2 + dx, f.Height / 2 + dy);
         static bool Near(SKColor c, SKColor want) => Math.Abs(c.Red - want.Red) + Math.Abs(c.Green - want.Green) + Math.Abs(c.Blue - want.Blue) < 150;
-
-        foreach (var t in new[] { 0.0, 3.0, 9.99 })
+        // The label is the only saturated part of the picture: its box gives the centre and the size to sample the four colours from.
+        static (int X, int Y, int W, int H) LabelBox(SKBitmap f)
         {
-            using var f = scene.Render(t, 320, 180);
-            Assert.True(Near(At(f, -25, -15), new SKColor(230, 30, 30)), $"top left red at {t}s, was {At(f, -25, -15)}");
-            Assert.True(Near(At(f, 25, -15), new SKColor(30, 200, 30)), $"top right green at {t}s, was {At(f, 25, -15)}");
-            Assert.True(Near(At(f, -25, 15), new SKColor(30, 60, 230)), $"bottom left blue at {t}s, was {At(f, -25, 15)}");
-            Assert.True(Near(At(f, 25, 15), new SKColor(240, 220, 20)), $"bottom right yellow at {t}s, was {At(f, 25, 15)}");
+            int l = f.Width, r = -1, t = f.Height, b = -1;
+            for (var y = 0; y < f.Height; y++)
+                for (var x = 0; x < f.Width; x++)
+                {
+                    var c = f.GetPixel(x, y);
+                    if (c.Alpha > 200 && Math.Max(c.Red, Math.Max(c.Green, c.Blue)) - Math.Min(c.Red, Math.Min(c.Green, c.Blue)) > 90)
+                    { l = Math.Min(l, x); r = Math.Max(r, x); t = Math.Min(t, y); b = Math.Max(b, y); }
+                }
+            return ((l + r) / 2, (t + b) / 2, r - l, b - t);
         }
 
-        using var back = scene.Render(6.0, 320, 180); // half way through the turn: the plain back is facing the camera
-        var c = At(back, 0, 0);
+        var (cx, cy, qw, qh) = (0, 0, 0, 0);
+        foreach (var t in new[] { 0.0, 3.0, 9.99 })
+        {
+            using var f = scene.Render(t, 640, 360);
+            var box = LabelBox(f);
+            (cx, cy, qw, qh) = (box.X, box.Y, box.W / 4, box.H / 4);
+            Assert.True(qw > 20 && qh > 20, $"the label is found at {t}s");
+            Assert.True(Near(f.GetPixel(cx - qw, cy - qh), new SKColor(230, 30, 30)), $"top left red at {t}s, was {f.GetPixel(cx - qw, cy - qh)}");
+            Assert.True(Near(f.GetPixel(cx + qw, cy - qh), new SKColor(30, 200, 30)), $"top right green at {t}s, was {f.GetPixel(cx + qw, cy - qh)}");
+            Assert.True(Near(f.GetPixel(cx - qw, cy + qh), new SKColor(30, 60, 230)), $"bottom left blue at {t}s, was {f.GetPixel(cx - qw, cy + qh)}");
+            Assert.True(Near(f.GetPixel(cx + qw, cy + qh), new SKColor(240, 220, 20)), $"bottom right yellow at {t}s, was {f.GetPixel(cx + qw, cy + qh)}");
+        }
+
+        using var back = scene.Render(6.0, 640, 360); // half way through the turn: the plain back is facing the camera
+        var c = back.GetPixel(cx, cy);
         Assert.True(Math.Abs(c.Red - c.Green) < 12 && Math.Abs(c.Green - c.Blue) < 12, $"the back is grey, was {c}");
     }
 
@@ -117,12 +133,19 @@ public class CartridgeTests
         Assert.True(CartridgeBanner.LabelWidthOf(CartridgeKind.Gba) > CartridgeBanner.LabelHeight);
 
         using var label = Colors();
-        using var scene = BannerScene.Load(CartridgeBanner.Build(CartridgeKind.N64, label));
+        using var scene = BannerScene.Load(CartridgeBanner.Build(CartridgeKind.N64, label, "My Game", "1999"));
         using var f = scene.Render(0, 640, 480);
-        int left = f.Width, right = -1, top = f.Height, bottom = -1;
+        bool Row(int y) { for (var x = 0; x < f.Width; x++) if (f.GetPixel(x, y).Alpha > 200) return true; return false; }
+        int left = f.Width, right = -1, top = -1, bottom = -1;
         for (var y = 0; y < f.Height; y++)
+        {
+            // the cartridge is the first block of rows; the plate under it is a second block after a gap
+            if (!Row(y)) { if (top >= 0) break; continue; }
+            if (top < 0) top = y;
+            bottom = y;
             for (var x = 0; x < f.Width; x++)
-                if (f.GetPixel(x, y).Alpha > 200) { left = Math.Min(left, x); right = Math.Max(right, x); top = Math.Min(top, y); bottom = Math.Max(bottom, y); }
+                if (f.GetPixel(x, y).Alpha > 200) { left = Math.Min(left, x); right = Math.Max(right, x); }
+        }
         double width = right - left + 1, height = bottom - top + 1;
         Assert.InRange(width / height, 1.4, 1.65);
 
@@ -132,15 +155,35 @@ public class CartridgeTests
         Assert.True(wingEdge - centre > height * 0.12, $"the outer corner of a wing is lower than the middle of the top ({wingEdge} vs {centre})");
     }
 
+    [Theory]
+    [MemberData(nameof(Kinds))]
+    public void The_name_plate_sits_under_the_cartridge_and_stays_readable_while_it_turns(CartridgeKind kind)
+    {
+        using var label = Colors();
+        using var scene = BannerScene.Load(CartridgeBanner.Build(kind, label, "My Game", "1999"));
+        foreach (var t in new[] { 0.0, 6.0 })
+        {
+            using var f = scene.Render(t, 640, 480);
+            // rows of the lowest block of opaque pixels: the plate, under the cartridge and a gap
+            var rows = Enumerable.Range(0, f.Height).Where(y => Enumerable.Range(0, f.Width).Any(x => f.GetPixel(x, y).Alpha > 200)).ToList();
+            var blocks = rows.Select((y, i) => (y, i)).Where(p => p.i == 0 || p.y != rows[p.i - 1] + 1).Select(p => p.y).ToList();
+            Assert.Equal(2, blocks.Count);                                        // the cartridge, then the plate
+            var plate = rows.Where(y => y >= blocks[1]).ToList();
+            var pixels = plate.SelectMany(y => Enumerable.Range(0, f.Width).Select(x => f.GetPixel(x, y))).Where(c => c.Alpha > 200).ToList();
+            Assert.Contains(pixels, c => c.Red > 235 && c.Green > 235 && c.Blue > 235);   // the white of the plate
+            Assert.Contains(pixels, c => c.Red < 90 && c.Green < 90 && c.Blue < 90);      // the dark letters of the name
+        }
+    }
+
     [Fact]
     public void Banner_round_trips_and_builds_the_same_bytes_every_time()
     {
         using var label = Colors();
-        var a = CartridgeBanner.Build(CartridgeKind.N64, label).Build();
-        var b = CartridgeBanner.Build(CartridgeKind.N64, label).Build();
+        var a = CartridgeBanner.Build(CartridgeKind.N64, label, "My Game", "1999").Build();
+        var b = CartridgeBanner.Build(CartridgeKind.N64, label, "My Game", "1999").Build();
         Assert.Equal(a, b);
         var parsed = Banner.Parse(a);
-        Assert.Equal(CartridgeBanner.BuildModel(CartridgeKind.N64, label), parsed.Cgfx);
+        Assert.Equal(CartridgeBanner.BuildModel(CartridgeKind.N64, label, "My Game", "1999"), parsed.Cgfx);
         Assert.Equal(Jingle(), parsed.Sound);
     }
 
