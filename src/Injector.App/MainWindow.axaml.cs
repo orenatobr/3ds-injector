@@ -40,7 +40,7 @@ public sealed partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
-        _animator = new BannerAnimator(frame => BannerPreview.Source = frame);
+        _animator = new BannerAnimator(frame => BannerPreview.Source = frame, BannerPreview.InvalidateVisual);
         Opened += (_, _) => _animator.SetVisible(true);
         Closed += (_, _) => _animator.Dispose();
         PropertyChanged += (_, e) => { if (e.Property == IsVisibleProperty) _animator.SetVisible(IsVisible); };
