@@ -14,6 +14,9 @@ public sealed class AppSettings
     /// <summary>Folder of the last output file.</summary>
     public string? OutputFolder { get; set; }
 
+    /// <summary>Folder of the user's cartridge label pictures.</summary>
+    public string? LabelFolder { get; set; }
+
     /// <summary>Last mode: <c>gba</c> or <c>n64</c>.</summary>
     public string Mode { get; set; } = "gba";
 

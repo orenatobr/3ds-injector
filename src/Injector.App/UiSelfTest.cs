@@ -76,6 +76,30 @@ internal static class UiSelfTest
             var n64Result = await w.BuildAsync();
             Check("N64 CIA written without a template", n64Result is not null && Ncch.Parse(Cia.Parse(File.ReadAllBytes(n64Result.Path)).Content).ExeFs.Get("banner").Length > 0);
 
+            // the labels folder: a picture named like the ROM is taken by itself
+            var labels = Path.Combine(dir, "labels");
+            Directory.CreateDirectory(labels);
+            File.WriteAllBytes(Path.Combine(labels, "Hero 64 (Europe).png"), DemoPicture());
+            await w.UseLabelFolderAsync(labels);
+            Check("the picture of the labels folder is used for the ROM", w.PictureFromFolder);
+            w.ClearPicture();
+            await Pump();
+            Check("a picture removed by hand is not brought back", !w.PictureFromFolder);
+            await w.UseLabelFolderAsync(labels);
+            Check("choosing the folder again finds it", w.PictureFromFolder);
+
+            // the experimental 3D cartridge banner
+            w.SetCartridge(true);
+            w.SetOutput(Path.Combine(dir, "cart.cia"));
+            if (Environment.GetEnvironmentVariable("INJECTOR_SCREENSHOTS") is { Length: > 0 }) w.Height = 1180;
+            await Task.Delay(700); await Pump();
+            Check("cartridge preview drawn", w.IconShown && w.CanBuild);
+            Shot(w, "n64-cartridge");
+            var cartResult = await w.BuildAsync();
+            Check("N64 CIA written with the cartridge banner", cartResult is not null
+                && new Injector.Core.Art.Cgfx(Injector.Core.Art.Banner.Parse(Ncch.Parse(Cia.Parse(File.ReadAllBytes(cartResult.Path)).Content).ExeFs.Get("banner")).Cgfx).Models()[0].Animations.Count == 1);
+            w.SetCartridge(false);
+
             w.SetOutput(n64);
             await Pump();
             var refused = await w.BuildAsync();

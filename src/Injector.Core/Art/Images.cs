@@ -38,13 +38,19 @@ public static class Images
         return o;
     }
 
-    /// <summary>Crops <paramref name="src"/> to the 4:3 picture centred in it, then scales it to w x h.</summary>
-    public static SKBitmap Cover(SKBitmap src, int w, int h)
+    /// <summary>Crops <paramref name="src"/> to the w:h picture inside it, then scales it to w x h.</summary>
+    /// <param name="src">The picture.</param>
+    /// <param name="w">Width of the result.</param>
+    /// <param name="h">Height of the result.</param>
+    /// <param name="focusY">Where a crop of a taller picture sits: 0 at the top, 0.5 centred (the default), 1 at the bottom.</param>
+    public static SKBitmap Cover(SKBitmap src, int w, int h, double focusY = 0.5)
     {
         var want = (double)w / h;
         int cw = src.Width, ch = src.Height;
         if ((double)cw / ch > want) cw = (int)Math.Round(ch * want); else ch = (int)Math.Round(cw / want);
-        var crop = new SKRectI((src.Width - cw) / 2, (src.Height - ch) / 2, (src.Width - cw) / 2 + cw, (src.Height - ch) / 2 + ch);
+        var left = (src.Width - cw) / 2;
+        var top = (int)((src.Height - ch) * Math.Clamp(focusY, 0, 1));   // truncates, so the centred crop is the one it always was
+        var crop = new SKRectI(left, top, left + cw, top + ch);
         using var part = new SKBitmap(cw, ch, SKColorType.Rgba8888, SKAlphaType.Unpremul);
         src.ExtractSubset(part, crop);
         return Resize(part, w, h);

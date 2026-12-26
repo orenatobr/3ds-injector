@@ -32,6 +32,8 @@ public sealed class GbaRequest
     public bool GreenFrame { get; init; }
     /// <summary>Publisher line of the SMDH.</summary>
     public string Publisher { get; init; } = "Game Boy Advance";
+    /// <summary>Experimental: the banner is the app's own 3D cartridge with the picture on its label, instead of the Virtual Console card.</summary>
+    public bool Cartridge { get; init; }
 }
 
 /// <summary>Everything needed to make an N64 (ctr64) CIA.</summary>
@@ -60,6 +62,8 @@ public sealed class N64Request
     public string? Year { get; init; }
     /// <summary>Recolour the frame of the banner model green (the N64 colour).</summary>
     public bool GreenFrame { get; init; } = true;
+    /// <summary>Experimental: the banner is the app's own 3D cartridge with the picture on its label, instead of the Virtual Console card.</summary>
+    public bool Cartridge { get; init; }
 }
 
 /// <summary>What a finished job reports.</summary>
@@ -137,6 +141,8 @@ public static class Injection
         public bool GreenFrame { get; init; }
         /// <summary>Publisher line.</summary>
         public string? Publisher { get; init; }
+        /// <summary>Experimental: draw the app's own 3D cartridge banner (the picture goes on its label).</summary>
+        public bool Cartridge { get; init; }
     }
 
     /// <summary>The finished art.</summary>
@@ -162,6 +168,7 @@ public static class Injection
         var tag = gba ? "GBA" : "N64";
         using var shot = Picture(a.Picture, tag);
         var publisher = a.Publisher ?? (gba ? "Game Boy Advance" : $"Nintendo 64 (ctr64 {Ctr64Version})");
+        if (a.Cartridge) return MakeCartridgeArt(a, shot, baseSmdh, gba, publisher);
         if (a.TemplatePath is null)
         {
             var icon = Styles.Icon(shot);
@@ -175,6 +182,34 @@ public static class Injection
         var preview = VcStyle.Preview(banner);
         var smdh = Smdh.Build(gba ? tpl.ExeFs.Get("icon") : baseSmdh, a.Title, a.Title, publisher, vcIcon);
         return new ArtSet(smdh, banner.Build(), vcIcon, preview);
+    }
+
+    /// <summary>
+    /// The art with the 3D cartridge banner: the icon keeps the Virtual Console frame (the template's own when there is one), the
+    /// banner is the cartridge, and the sound is the template's when there is a template, otherwise the app's jingle.
+    /// </summary>
+    private static ArtSet MakeCartridgeArt(ArtInputs a, SKBitmap shot, byte[] baseSmdh, bool gba, string publisher)
+    {
+        var kind = gba ? CartridgeKind.Gba : CartridgeKind.N64;
+        if (a.TemplatePath is null)
+        {
+            var icon = Styles.Icon(shot);
+            var banner = CartridgeBanner.Build(kind, shot);
+            return new ArtSet(Smdh.Build(baseSmdh, a.Title, a.Title, publisher, icon), banner.Build(), icon, CartridgeFrame(banner));
+        }
+        var tpl = ReadTemplate(a.TemplatePath);
+        var sound = VcBanner(tpl).Sound;
+        var vcIcon = VcStyle.Icon(tpl.ExeFs.Get("icon"), shot);
+        var cartridge = CartridgeBanner.Build(kind, shot, sound);
+        var smdh = Smdh.Build(gba ? tpl.ExeFs.Get("icon") : baseSmdh, a.Title, a.Title, publisher, vcIcon);
+        return new ArtSet(smdh, cartridge.Build(), vcIcon, CartridgeFrame(cartridge));
+    }
+
+    /// <summary>A still of the cartridge at rest (the preview when the app cannot play the animation).</summary>
+    private static SKBitmap CartridgeFrame(Banner banner)
+    {
+        using var scene = BannerScene.Load(banner);
+        return scene.Render(0, 256, 144);
     }
 
     /// <summary>Makes a GBA Virtual Console CIA.</summary>
@@ -192,7 +227,7 @@ public static class Injection
         log?.Report("Drawing the icon and banner");
         using var art = MakeArt(new ArtInputs
         {
-            System = GameSystem.Gba, Title = r.Title, TemplatePath = r.TemplatePath, Picture = r.Picture, Year = r.Year, GreenFrame = r.GreenFrame, Publisher = r.Publisher,
+            System = GameSystem.Gba, Title = r.Title, TemplatePath = r.TemplatePath, Picture = r.Picture, Year = r.Year, GreenFrame = r.GreenFrame, Publisher = r.Publisher, Cartridge = r.Cartridge,
         });
 
         var id = r.UniqueId ?? SuggestId(rom, GbaIdFirst, GbaIdLast);
@@ -212,7 +247,7 @@ public static class Injection
         log?.Report("Drawing the icon and banner");
         using var art = MakeArt(new ArtInputs
         {
-            System = GameSystem.N64, Title = r.Title, TemplatePath = r.TemplatePath, Picture = r.Picture, Year = r.Year, GreenFrame = r.GreenFrame,
+            System = GameSystem.N64, Title = r.Title, TemplatePath = r.TemplatePath, Picture = r.Picture, Year = r.Year, GreenFrame = r.GreenFrame, Cartridge = r.Cartridge,
         });
 
         var id = r.UniqueId ?? SuggestN64Id(z64);

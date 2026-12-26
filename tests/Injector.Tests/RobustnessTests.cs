@@ -99,6 +99,29 @@ public class BannerModelRobustnessTests
     }
 
     [Fact]
+    public void Mutated_cartridge_models_only_ever_raise_injector_exceptions_when_loaded_and_rendered()
+    {
+        var rnd = new Random(77);
+        using var label = new SkiaSharp.SKBitmap(96, 64);
+        var banner = CartridgeBanner.Build(CartridgeKind.Gba, label);
+        var loaded = 0;
+        for (var i = 0; i < 400; i++)
+        {
+            var m = (byte[])banner.Cgfx.Clone();
+            // the data section (objects, animation) is where a mutation matters most, the rest is raw vertices and texels
+            for (var k = 0; k < 1 + i % 6; k++) m[rnd.Next(i % 2 == 0 ? 0x1700 : m.Length)] = (byte)rnd.Next(256);
+            try
+            {
+                using var scene = BannerScene.Load(new Banner(m, banner.Sound));
+                using var frame = scene.Render(rnd.NextDouble() * 10, 64, 36);
+                loaded++;
+            }
+            catch (InjectorException) { }
+        }
+        Assert.True(loaded > 0);
+    }
+
+    [Fact]
     public void Textures_of_impossible_sizes_or_past_the_data_are_refused_before_any_allocation()
     {
         var data = new byte[1024];
