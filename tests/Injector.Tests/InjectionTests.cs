@@ -80,6 +80,51 @@ public class InjectionTests
     }
 
     [Fact]
+    public void A_known_game_keeps_its_rom_name_whatever_the_file_is_called()
+    {
+        using var d = new TempDir();
+        Assert.Equal("game/Super Mario 64 (USA).z64", RomFsPathOf(d, 0x635A2BFF8B022326, "renamed.z64"));
+    }
+
+    [Fact]
+    public void An_unknown_game_keeps_the_name_of_its_file()
+    {
+        using var d = new TempDir();
+        Assert.Equal("game/My Hack.z64", RomFsPathOf(d, 0x1122334455667788, "My Hack.z64"));
+    }
+
+    public static TheoryData<ulong, string> CanonicalNames()
+    {
+        var data = new TheoryData<ulong, string>();
+        foreach (var (crc, name) in N64Catalog.RomNames) data.Add(crc, name);
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(CanonicalNames))]
+    public void Every_canonical_rom_name_reaches_the_romfs_unchanged(ulong crc, string name)
+    {
+        using var d = new TempDir();
+        Assert.Equal("game/" + name + ".z64", RomFsPathOf(d, crc, "renamed.z64"));
+    }
+
+    [Fact]
+    public void Canonical_names_cover_exactly_the_known_games()
+    {
+        Assert.Equal(31, N64Catalog.RomNames.Count);
+        Assert.Equal(N64Catalog.Known.Keys.Order(), N64Catalog.RomNames.Keys.Order());
+    }
+
+    private static string RomFsPathOf(TempDir d, ulong crc, string fileName)
+    {
+        var rom = Fixtures.N64Rom(0x10000);
+        Bin.Put64Be(rom, 0x10, crc);
+        var r = Injection.RunN64(new N64Request { RomPath = d.File(fileName, rom), OutputPath = d.File("n.cia"), Title = "T" });
+        var n = Ncch.Parse(Cia.Parse(File.ReadAllBytes(r.Path)).Content);
+        return RomFsBuilder.Read(n.RomFs).Single(f => f.Path.StartsWith("game/")).Path;
+    }
+
+    [Fact]
     public void N64_job_draws_the_apps_own_look_with_its_own_sound()
     {
         using var d = new TempDir();

@@ -175,10 +175,12 @@ public static class Injection
         });
 
         var id = r.UniqueId ?? SuggestN64Id(z64);
+        // The RomFS file name sets the save and games/<ROM>.txt on the SD: known games keep the name of their installed CIA.
+        var romName = N64Catalog.RomNames.GetValueOrDefault(N64RomInfo.Read(z64).Crc) ?? Path.GetFileNameWithoutExtension(r.RomPath);
         log?.Report("Building the CIA");
         var cia = N64Injector.Inject(rom, new N64Options
         {
-            UniqueId = id, Title = r.Title, RomName = Path.GetFileNameWithoutExtension(r.RomPath),
+            UniqueId = id, Title = r.Title, RomName = romName,
             BigMemory = true, Settings = r.Settings, Smdh = art.Smdh, Banner = art.Banner,
         });
         return Write(r.OutputPath, r.RomPath, cia, id, [], log);
