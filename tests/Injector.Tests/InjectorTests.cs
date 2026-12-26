@@ -143,6 +143,16 @@ public class N64InjectorTests
     }
 
     [Fact]
+    public void The_template_carries_the_console_build_and_no_game_art()
+    {
+        var n = Ncch.Parse(Cia.Parse(N64Injector.BuiltInTemplate()).Content);
+        Assert.Equal("7d81631346efa1b6cca59797e0674913dc82ad481b83232138c0d52ed9b62a10",
+            Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(n.ExeFs.Get(".code"))));
+        Assert.Equal("cadbec80b23f82aa98c7fe6de9c28186555e78b1b3045cf53b5f20f9ec44e490",
+            Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(n.ExeFs.Get("icon"))));
+    }
+
+    [Fact]
     public void Injects_the_rom_settings_and_ids_and_keeps_every_hash_valid()
     {
         var rom = Fixtures.N64Rom(0x8000);

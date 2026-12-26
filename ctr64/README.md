@@ -8,10 +8,10 @@ project. This folder holds what the GPL asks for: the source of the build that s
 
 `src/Injector.Core/Assets/ctr64-template.cia` is a ctr64 CIA with one change of purpose: its RomFS holds only `settings.txt`, and
 it has a placeholder icon and no banner. The app fills in the RomFS (the game and its settings), the icon, the banner, the
-title ID and the names for each game. The code (`.code` in the ExeFS) is ctr64 as built, unchanged.
+title ID and the names for each game. The code (`.code` in the ExeFS) is ctr64 as built, unchanged: it is the binary of the CIAs that were tested on a New 3DS XL.
 
 - Upstream: ctr64 **v0.9.6**, with the Mupen64Plus-Next patch that upstream keeps in `ctr64/patches` (see `BASE_COMMIT` there).
-- On top of that: [`ctr64-3ds-injector.patch`](ctr64-3ds-injector.patch), 15 files, described below.
+- On top of that: [`ctr64-3ds-injector.patch`](ctr64-3ds-injector.patch), 19 files, described below.
 - Built with devkitARM from the `devkitpro/devkitarm` Docker image (pinned by digest in `build.sh`), and packed with makerom 0.18.4 (Project_CTR, MIT).
 
 ## The patch
@@ -27,6 +27,9 @@ from. `patch -p1 < ctr64-3ds-injector.patch` in a prepared upstream tree gives t
 | Frame order | `GLideN64/src/VI.cpp` | With video on the second core, a frame already drawn in the buffer on screen was shown one swap too early (trails in Banjo-Kazooie). |
 | Cause register | `mupen64plus-core/src/device/r4300/cp0.c`, `cp0.h`, `mips_instructions.def`, `new_dynarec/new_dynarec.c` | The timer interrupt bit in Cause was erased when a TLB miss rewrote the whole register, which froze Conker's Bad Fur Day for about 86 seconds (one turn of the Count register). The exception code now preserves bits 8 to 15. |
 | Dynarec | `new_dynarec/new_dynarec.c` | Removed jump_dirty entries are parked before being freed, because `verify_dirty` could read an entry that a stub had just freed (data abort in Conker). |
+| Code cache | `new_dynarec/new_dynarec.h`, `arm/assem_arm.h` | The translation cache is 32 MB instead of 16 MB, which needs the 178 MB memory mode that the app always sets. |
+| Return cache | `new_dynarec/new_dynarec.c` | The `mini_ht` return cache is cleaned of every entry of a page when that page is remapped, because kept entries returned into old code (Castlevania froze in the giant skeleton fight). |
+| Donkey Kong 64 | `GLideN64/ini/GLideN64.custom.ini`, `custom/GLideN64/GLideN64.custom.ini.h` | The game's profile sets `copyToRDRAM=2`. |
 
 ## Rebuilding
 
