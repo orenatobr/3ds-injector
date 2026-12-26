@@ -50,6 +50,16 @@ internal static class UiSelfTest
             Check("GBA ready to build" + (w.CanBuild ? "" : " (" + w.Hint + ")"), w.CanBuild);
             await ShownAsync(w);
             Check("preview drawn", w.IconShown);
+            {
+                // The animation must not lay the window out again while the banner rests (it did, 30 times a second, and the
+                // colours of the window flickered): a few passes are fine, dozens are not.
+                var layouts = 0;
+                var onLayout = new EventHandler((_, _) => layouts++);
+                w.LayoutUpdated += onLayout;
+                await Task.Delay(2000); await Pump();
+                w.LayoutUpdated -= onLayout;
+                Check($"the resting banner does not relayout the window ({layouts} passes in 2 s)", layouts < 10);
+            }
             if (Environment.GetEnvironmentVariable("INJECTOR_SCREENSHOTS") is { Length: > 0 }) { w.UsePicture(DemoPicture()); w.Height = 1180; await Task.Delay(600); await Pump(); }
             Shot(w, "gba-ready");
             var gbaResult = await w.BuildAsync();

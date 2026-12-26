@@ -24,10 +24,10 @@ public enum CartridgeKind
 /// </remarks>
 public static class CartridgeBanner
 {
-    /// <summary>Height in pixels of the label inside the 256x128 texture; the picture is cropped to the proportion of the label.</summary>
-    public const int LabelHeight = 160;
+    /// <summary>Height in texture pixels of the label region; the picture is cropped to the proportion of the label.</summary>
+    public static int LabelHeightOf(CartridgeKind kind) => kind == CartridgeKind.Gba ? 120 : 160;
 
-    /// <summary>Width in texture pixels of the label region: a GBA label is 3:2, an N64 label is nearly square (taller than wide).</summary>
+    /// <summary>Width in texture pixels of the label region: a GBA label is 2:1 (as on the real cartridge), an N64 label is nearly square (taller than wide).</summary>
     public static int LabelWidthOf(CartridgeKind kind) => kind == CartridgeKind.Gba ? 240 : 140;
 
     /// <summary>The animation: seconds at rest facing the front, then seconds for one turn (30 frames per second in the file).</summary>
@@ -95,20 +95,34 @@ public static class CartridgeBanner
     /// </summary>
     private sealed record Shape(
         Vector2[][] Pieces, Vector2[] Outline, Vector2 LabelCenter, Vector2 LabelSize, float Depth, float ConnectorY,
-        Vector4[]? Marks = null, float Frame = 0.45f, int FrameCell = CellDark, int DarkFrom = 1, Vector4 Back = default, Vector4[]? BackMarks = null);
+        Vector4[]? Marks = null, float Frame = 0.45f, int FrameCell = CellDark, int DarkFrom = 1, Vector4 Back = default, Vector4[]? BackMarks = null, Vector4? BackColumn = null, int MarkCell = CellDark);
 
     private static Shape ShapeOf(CartridgeKind kind) => kind == CartridgeKind.Gba
+        // GBA cartridge (65 x 35 x 8 mm, 24 x 13 x 3 here), measured on two photos of a real one: a flange across the top (full width,
+        // rounded top corners, about a fifth of the height), a body a little narrower under it, a foot a little narrower still for
+        // the last third, and a 2:1 label that takes most of the body. The back has a raised column in the middle with a screw
+        // hole above and below a label recess.
         ? new Shape(
             [
-                [new(-12, -5.1f), new(12, -5.1f), new(12, 5.3f), new(10.8f, 6.5f), new(-10.8f, 6.5f), new(-12, 5.3f)],
-                [new(-10.5f, -6.5f), new(10.5f, -6.5f), new(10.5f, -5.1f), new(-10.5f, -5.1f)],
+                [new(-12, 3.77f), new(12, 3.77f), new(12, 5.4f), new(11.8f, 6.0f), new(11.3f, 6.4f), new(10.5f, 6.5f), new(-10.5f, 6.5f), new(-11.3f, 6.4f), new(-11.8f, 6.0f), new(-12, 5.4f)],
+                [new(-11.45f, -2.2f), new(11.45f, -2.2f), new(11.45f, 3.77f), new(-11.45f, 3.77f)],
+                [new(-11.1f, -6.1f), new(-10.7f, -6.5f), new(10.7f, -6.5f), new(11.1f, -6.1f), new(11.1f, -2.2f), new(-11.1f, -2.2f)],
             ],
             [
-                new(-10.5f, -6.5f), new(10.5f, -6.5f), new(10.5f, -5.1f), new(12, -5.1f), new(12, 5.3f),
-                new(10.8f, 6.5f), new(-10.8f, 6.5f), new(-12, 5.3f), new(-12, -5.1f), new(-10.5f, -5.1f),
+                new(-10.7f, -6.5f), new(10.7f, -6.5f), new(11.1f, -6.1f), new(11.1f, -2.2f), new(11.45f, -2.2f), new(11.45f, 3.77f),
+                new(12, 3.77f), new(12, 5.4f), new(11.8f, 6.0f), new(11.3f, 6.4f), new(10.5f, 6.5f), new(-10.5f, 6.5f),
+                new(-11.3f, 6.4f), new(-11.8f, 6.0f), new(-12, 5.4f), new(-12, 3.77f), new(-11.45f, 3.77f), new(-11.45f, -2.2f),
+                new(-11.1f, -2.2f), new(-11.1f, -6.1f),
             ],
-            new Vector2(0, 0.6f), new Vector2(14.4f, 9.6f), 3.0f, -6.5f,
-            Back: new Vector4(0, 0.7f, 7.4f, 3.2f))
+            new Vector2(0, -0.69f), new Vector2(17.2f, 8.6f), 3.0f, -6.5f,
+            // the recessed band of the name across the flange and the notch under the label
+            Marks: [new(0, 4.56f, 5.45f, 0.6f), new(0, -5.9f, 1.2f, 0.3f)],
+            MarkCell: CellSide,
+            Frame: 0.25f,
+            DarkFrom: 99,
+            Back: new Vector4(0, 1.98f, 4.6f, 2.18f),
+            BackMarks: [new(0, 5.44f, 0.5f, 0.5f), new(0, -1.16f, 0.5f, 0.5f)],
+            BackColumn: new Vector4(0, 2.05f, 5.5f, 4.45f))
         // N64 Game Pak (116 x 76.6 x 18.5 mm, 17 x 11.2 x 2.7 here), measured on a photo: a flat bottom, a centre column with a
         // domed top and a nearly square label (half the width, most of the height), two side wings whose top slopes down to rounded
         // outer corners, thin grooves between them and a small step at the bottom of each wing.
@@ -188,14 +202,14 @@ public static class CartridgeBanner
         // A frame under the label, then the label itself a little in front of it.
         var half = s.LabelSize / 2;
         Quad(mesh, s.LabelCenter, half + new Vector2(s.Frame), front + 0.04f, At, CellU(), CellV(s.FrameCell, 0.5f));
-        foreach (var m in s.Marks ?? []) Quad(mesh, new Vector2(m.X, m.Y), new Vector2(m.Z, m.W), front + 0.03f, At, CellU(), CellV(CellDark, 0.5f));
+        foreach (var m in s.Marks ?? []) Quad(mesh, new Vector2(m.X, m.Y), new Vector2(m.Z, m.W), front + 0.03f, At, CellU(), CellV(s.MarkCell, 0.5f));
         var l = s.LabelCenter - half;
         var r = s.LabelCenter + half;
         var z = front + 0.1f;
         mesh.Polygon(
         [
-            At(new Vector2(l.X, l.Y), z, 0, 1 - (float)LabelHeight / AtlasHeight),
-            At(new Vector2(r.X, l.Y), z, (float)LabelWidthOf(kind) / AtlasWidth, 1 - (float)LabelHeight / AtlasHeight),
+            At(new Vector2(l.X, l.Y), z, 0, 1 - (float)LabelHeightOf(kind) / AtlasHeight),
+            At(new Vector2(r.X, l.Y), z, (float)LabelWidthOf(kind) / AtlasWidth, 1 - (float)LabelHeightOf(kind) / AtlasHeight),
             At(new Vector2(r.X, r.Y), z, (float)LabelWidthOf(kind) / AtlasWidth, 1),
             At(new Vector2(l.X, r.Y), z, 0, 1),
         ], Vector3.UnitZ);
@@ -210,6 +224,8 @@ public static class CartridgeBanner
     private static void BackQuad(Mesh mesh, Func<Vector2, float, float, float, Vertex> at, Shape s, float back)
     {
         var (cx, cy, hw, hh) = (s.Back.X, s.Back.Y, s.Back.Z, s.Back.W);
+        if (s.BackColumn is { } col)
+            Quad(mesh, new Vector2(col.X, col.Y), new Vector2(col.Z, col.W), back - 0.02f, at, CellU(), CellV(CellFront, 0.5f), -Vector3.UnitZ);
         foreach (var m in s.BackMarks ?? [])
             Quad(mesh, new Vector2(m.X, m.Y), new Vector2(m.Z, m.W), back - 0.03f, at, CellU(), CellV(CellDark, 0.5f), -Vector3.UnitZ);
         Quad(mesh, new Vector2(cx, cy), new Vector2(hw + 0.15f, hh + 0.15f), back - 0.04f, at, CellU(), CellV(CellDark, 0.5f), -Vector3.UnitZ);
@@ -252,7 +268,7 @@ public static class CartridgeBanner
         var atlas = new SKBitmap(AtlasWidth, AtlasHeight, SKColorType.Rgba8888, SKAlphaType.Unpremul);
         using var c = new SKCanvas(atlas);
         c.Clear(new SKColor(40, 42, 50));
-        using (var art = Images.Cover(label, LabelWidthOf(kind), LabelHeight, 0.35))
+        using (var art = Images.Cover(label, LabelWidthOf(kind), LabelHeightOf(kind), 0.35))
             c.DrawBitmap(art, 0, 0);
 
         // The plate: the grey of its edge fills the texture around it, so the rounded corners do not show a different colour.
@@ -260,12 +276,21 @@ public static class CartridgeBanner
             c.DrawRect(0, PlateTop, AtlasWidth, PlateHeight, edge);
         Styles.DrawPlate(c, new SKRect(2, PlateTop + 2, AtlasWidth - 2, PlateTop + PlateHeight - 2), title, year, kind == CartridgeKind.Gba ? "GBA" : "N64", 3);
 
-        // The plastic of an N64 cartridge is a little darker than a GBA one.
-        var k = kind == CartridgeKind.Gba ? 1f : 0.9f;
         // Greys only: every channel of a texel is stored in 4 bits, and unequal channels would tint the steps of a gradient.
-        Cell(c, CellFront, Scale(204, k), Scale(153, k));
-        Cell(c, CellBack, Scale(187, k), Scale(153, k));
-        Cell(c, CellSide, Scale(119, k), Scale(85, k));
+        if (kind == CartridgeKind.Gba)
+        {
+            // charcoal plastic, as on the photo of a real cartridge
+            Cell(c, CellFront, Scale(106, 1f), Scale(86, 1f));
+            Cell(c, CellBack, Scale(88, 1f), Scale(70, 1f));
+            Cell(c, CellSide, Scale(62, 1f), Scale(46, 1f));
+        }
+        else
+        {
+            // the plastic of an N64 cartridge is mid grey
+            Cell(c, CellFront, Scale(204, 0.9f), Scale(153, 0.9f));
+            Cell(c, CellBack, Scale(187, 0.9f), Scale(153, 0.9f));
+            Cell(c, CellSide, Scale(119, 0.9f), Scale(85, 0.9f));
+        }
         Cell(c, CellDark, new SKColor(51, 51, 51), new SKColor(34, 34, 34));
         DrawBack(c, kind, title, year);
         return atlas;
@@ -277,48 +302,67 @@ public static class CartridgeBanner
     /// </summary>
     private static void DrawBack(SKCanvas c, CartridgeKind kind, string title, string? year)
     {
+        var gba = kind == CartridgeKind.Gba;
         var aspect = BackAspect(ShapeOf(kind));
         var (w, h) = (AtlasWidth, (int)MathF.Round(AtlasWidth / aspect));
         using var art = new SKBitmap(w, h, SKColorType.Rgba8888, SKAlphaType.Unpremul);
         using (var k = new SKCanvas(art))
         {
-            k.Clear(new SKColor(30, 30, 30));
+            // A GBA cartridge has a recess of the plastic's own colour with embossed lines; an N64 one has a dark sticker.
+            k.Clear(gba ? new SKColor(62, 62, 62) : new SKColor(30, 30, 30));
             using var face = Styles.Face();
-            using (var edge = new SKPaint { Color = new SKColor(78, 78, 78), IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = 2 })
+            using (var edge = new SKPaint { Color = gba ? new SKColor(96, 96, 96) : new SKColor(78, 78, 78), IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = 2 })
                 k.DrawRect(new SKRect(4, 4, w - 4, h - 4), edge);
 
-            using var ink = new SKPaint { Color = new SKColor(221, 221, 221), IsAntialias = true };
+            using var ink = new SKPaint { Color = gba ? new SKColor(140, 140, 140) : new SKColor(221, 221, 221), IsAntialias = true };
+            using var dim = new SKPaint { Color = gba ? new SKColor(110, 110, 110) : new SKColor(150, 150, 150), IsAntialias = true };
             var line = string.IsNullOrWhiteSpace(year) ? title : $"{title} ({year})";
-            for (var size = 30; size >= 12; size -= 2)
+            if (gba)
             {
-                using var f = new SKFont(face, size);
-                if (f.MeasureText(line) > 160 && size > 12) continue;
-                k.DrawText(line, 16, h * 0.28f, SKTextAlign.Left, f, ink);
-                break;
+                // an empty oval where the maker's mark would be, the title and the console under it
+                using var oval = new SKPaint { Color = dim.Color, IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = 3 };
+                k.DrawRoundRect(new SKRect(w * 0.2f, h * 0.09f, w * 0.8f, h * 0.38f), h * 0.14f, h * 0.14f, oval);
+                for (var size = 28; size >= 12; size -= 2)
+                {
+                    using var f = new SKFont(face, size);
+                    if (f.MeasureText(line) > w * 0.84f && size > 12) continue;
+                    k.DrawText(line, w / 2f, h * 0.64f, SKTextAlign.Center, f, ink);
+                    break;
+                }
+                using var tagFont = new SKFont(face, 16);
+                k.DrawText("GBA", w / 2f, h * 0.88f, SKTextAlign.Center, tagFont, dim);
             }
-            using (var tagFont = new SKFont(face, 14))
-            using (var dim = new SKPaint { Color = new SKColor(150, 150, 150), IsAntialias = true })
-                k.DrawText(kind == CartridgeKind.Gba ? "GBA" : "N64", 16, h * 0.28f + 22, SKTextAlign.Left, tagFont, dim);
+            else
+            {
+                for (var size = 30; size >= 12; size -= 2)
+                {
+                    using var f = new SKFont(face, size);
+                    if (f.MeasureText(line) > 160 && size > 12) continue;
+                    k.DrawText(line, 16, h * 0.28f, SKTextAlign.Left, f, ink);
+                    break;
+                }
+                using (var tagFont = new SKFont(face, 14))
+                    k.DrawText("N64", 16, h * 0.28f + 22, SKTextAlign.Left, tagFont, dim);
 
-            // fine print: lines of different length
-            using var grey = new SKPaint { Color = new SKColor(120, 120, 120), IsAntialias = true };
-            float[] lengths = [150, 160, 140, 156, 90];
-            for (var i = 0; i < lengths.Length; i++)
-                k.DrawRoundRect(new SKRect(16, h * 0.5f + i * (h * 0.085f), 16 + lengths[i], h * 0.5f + i * (h * 0.085f) + 3.5f), 1.5f, 1.5f, grey);
+                // fine print: lines of different length
+                using var grey = new SKPaint { Color = new SKColor(120, 120, 120), IsAntialias = true };
+                float[] lengths = [150, 160, 140, 156, 90];
+                for (var i = 0; i < lengths.Length; i++)
+                    k.DrawRoundRect(new SKRect(16, h * 0.5f + i * (h * 0.085f), 16 + lengths[i], h * 0.5f + i * (h * 0.085f) + 3.5f), 1.5f, 1.5f, grey);
 
-            // a code strip: light box with dark bars
-            var box = new SKRect(w - 66, h * 0.14f, w - 14, h * 0.4f);
-            using (var light = new SKPaint { Color = new SKColor(204, 204, 204) }) k.DrawRect(box, light);
-            using var bar = new SKPaint { Color = new SKColor(24, 24, 24) };
-            float[] widths = [2, 1, 3, 1, 1, 2, 3, 1, 2, 1, 1, 3, 2, 1, 1, 2];
-            var x = box.Left + 4;
-            for (var i = 0; i < widths.Length && x < box.Right - 4; i++, x += widths[i % widths.Length] + 1.5f)
-                if (i % 2 == 0) k.DrawRect(x, box.Top + 4, widths[i], box.Height - 8, bar);
+                // a code strip: light box with dark bars
+                var box = new SKRect(w - 66, h * 0.14f, w - 14, h * 0.4f);
+                using (var light = new SKPaint { Color = new SKColor(204, 204, 204) }) k.DrawRect(box, light);
+                using var bar = new SKPaint { Color = new SKColor(24, 24, 24) };
+                float[] widths = [2, 1, 3, 1, 1, 2, 3, 1, 2, 1, 1, 3, 2, 1, 1, 2];
+                var x = box.Left + 4;
+                for (var i = 0; i < widths.Length && x < box.Right - 4; i++, x += widths[i % widths.Length] + 1.5f)
+                    if (i % 2 == 0) k.DrawRect(x, box.Top + 4, widths[i], box.Height - 8, bar);
 
-            using var seal = new SKPaint { Color = new SKColor(150, 150, 150), IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = 2 };
-            k.DrawRoundRect(new SKRect(w - 62, h * 0.6f, w - 18, h * 0.8f), 4, 4, seal);
-            using var dot = new SKPaint { Color = new SKColor(150, 150, 150), IsAntialias = true };
-            k.DrawCircle(w - 40, h * 0.7f, h * 0.05f, dot);
+                using var seal = new SKPaint { Color = new SKColor(150, 150, 150), IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = 2 };
+                k.DrawRoundRect(new SKRect(w - 62, h * 0.6f, w - 18, h * 0.8f), 4, 4, seal);
+                k.DrawCircle(w - 40, h * 0.7f, h * 0.05f, dim);
+            }
         }
         using var sampling = new SKPaint { IsAntialias = true };
         c.DrawBitmap(art, new SKRect(0, 0, w, h), new SKRect(0, BackTop, AtlasWidth, AtlasHeight), sampling);

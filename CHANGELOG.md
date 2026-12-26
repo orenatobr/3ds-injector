@@ -5,6 +5,25 @@ project uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.9.0] - 2026-12-26
+
+### Changed
+
+- **The GBA cartridge looks like a real one.** Redrawn from two photos (front and back) of a Game Boy Advance cartridge: charcoal
+  plastic instead of light grey, a flange across the top with rounded corners, a body a little narrower under it, a foot narrower
+  still, a recessed band across the flange and a notch under the label. The label is 2:1 now, as on the real cartridge (it was
+  3:2), so pictures are cropped to that proportion. The back has a raised column in the middle with a screw hole above and below
+  a recess for the title, the year and the console. As with the N64 one, only the layout comes from the photos: no logo, name or
+  text of Nintendo's is copied.
+
+### Fixed
+
+- **The window no longer flickers while the banner preview plays.** Each frame of the animation used to be encoded to a PNG,
+  decoded into a new bitmap and given to the image, which made the whole window lay itself out and redraw about 30 times a
+  second (57 layout passes in 2 seconds, even while the banner was resting). The frames are now copied into one bitmap that stays
+  in place, and a frame identical to the one on screen is not drawn (0 layout passes at rest). The UI self test checks it.
+- The images of the README show the new GBA cartridge, the window and the version.
+
 ## [1.8.0] - 2026-12-26
 
 ### Added
