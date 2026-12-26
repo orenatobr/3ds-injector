@@ -5,9 +5,6 @@ namespace Injector.App;
 /// <summary>What the app remembers between runs, in the user's application data folder.</summary>
 public sealed class AppSettings
 {
-    /// <summary>The GBA Virtual Console template chosen last time.</summary>
-    public string? GbaTemplate { get; set; }
-
     /// <summary>Folder of the last ROM.</summary>
     public string? RomFolder { get; set; }
 

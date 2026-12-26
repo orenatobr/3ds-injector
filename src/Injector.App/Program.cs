@@ -10,6 +10,9 @@ internal static class Program
     public static int Main(string[] args)
     {
         if (Environment.GetEnvironmentVariable("INJECTOR_SELFTEST") == "1") return SelfTest.RunEngine();
+        // The UI self test remembers folders and the mode like the real app does: keep that out of the user's own settings.
+        if (Environment.GetEnvironmentVariable("INJECTOR_UITEST") == "1" && Environment.GetEnvironmentVariable("INJECTOR_DATA") is null)
+            Environment.SetEnvironmentVariable("INJECTOR_DATA", Directory.CreateTempSubdirectory("injector-data-").FullName);
         return BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
     }
 

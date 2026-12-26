@@ -11,7 +11,7 @@ public sealed class AboutWindow : Window
     private const string Text =
         "NewerSuperUltimateInjector turns Game Boy Advance and Nintendo 64 games into CIAs you can install on a 3DS with custom firmware.\n\n" +
         "Game Boy Advance: the Virtual Console injection method comes from New Super Ultimate Injector by Asdolo. This app does not " +
-        "contain or use any of its files; it takes a Virtual Console CIA that you provide as the template.\n\n" +
+        "contain or use any of its files: the GBA base is written by this app itself and is experimental.\n\n" +
         "Nintendo 64: every CIA carries a build of ctr64 by gl91306 (GPL-2.0, built on Mupen64Plus-Next and GLideN64), with the small " +
         "patches listed in the ctr64 folder of this project's repository, which also holds the corresponding source.\n\n" +
         "The window layout follows TeconMoon's WiiVC Injector and its macOS port.\n\n" +

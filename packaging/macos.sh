@@ -1,7 +1,7 @@
 #!/bin/bash
 # Builds dist/NewerSuperUltimateInjector.app (Apple silicon, self-contained, ad-hoc signed), a zip and its .sha256.
 # Upload both files to the release: install.sh downloads the checksum too and stops without it.
-# Env: VERSION (default: the VERSION file); TEMPLATE (path of a GBA Virtual Console CIA to embed: for a private build only, never publish it).
+# Env: VERSION (default: the VERSION file).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -16,7 +16,7 @@ rm -rf "$APP" "$DIST/NewerSuperUltimateInjector-macos-arm64.zip" "$DIST/NewerSup
 mkdir -p "$APP/Contents/MacOS" "$RES/app"
 
 echo "==> publish"
-dotnet publish "$ROOT/src/Injector.App"${TEMPLATE:+ -p:GbaTemplate="$TEMPLATE"} -c Release -r osx-arm64 --self-contained true -p:Version="$VERSION" -p:DebugType=None -p:DebugSymbols=false -o "$WORK/app" -v q
+dotnet publish "$ROOT/src/Injector.App" -c Release -r osx-arm64 --self-contained true -p:Version="$VERSION" -p:DebugType=None -p:DebugSymbols=false -o "$WORK/app" -v q
 # Managed dlls inside Contents/MacOS would break `codesign --verify --strict`, so the app lives in Resources/app and the
 # executable in MacOS is a tiny launcher.
 cp -R "$WORK/app/." "$RES/app/"

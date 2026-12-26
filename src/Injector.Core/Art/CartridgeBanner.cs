@@ -17,7 +17,7 @@ public enum CartridgeKind
 /// The app's own 3D banner: a cartridge with the game's picture on its label that rests facing the front for a few seconds and then
 /// turns once around, the way the HOME Menu shows some Game Boy titles. The model is authored here (nothing of Nintendo's): the
 /// plain banner model of bannertool (MIT) provides the file skeleton, and the geometry, the texture and a turning animation are
-/// written into it. The sound is the app's own jingle unless the caller gives another.
+/// written into it. The sound is the app's own jingle.
 /// </summary>
 /// <remarks>
 /// This has been checked by reading the result back with the app's own CGFX reader and by drawing it, never on a console.
@@ -38,9 +38,8 @@ public static class CartridgeBanner
     /// <summary>Builds the banner: the cartridge model and the sound.</summary>
     /// <param name="kind">Which cartridge.</param>
     /// <param name="label">The picture for the label (any size; it is cropped to the label's proportion).</param>
-    /// <param name="sound">A stereo BCWAV, or <c>null</c> for the app's own jingle.</param>
-    public static Banner Build(CartridgeKind kind, SKBitmap label, byte[]? sound = null) =>
-        new(BuildModel(kind, label), sound ?? Banner.Resource("jingle.bcwav"));
+    public static Banner Build(CartridgeKind kind, SKBitmap label) =>
+        new(BuildModel(kind, label), Banner.Resource("jingle.bcwav"));
 
     /// <summary>Builds the CGFX model of the cartridge.</summary>
     public static byte[] BuildModel(CartridgeKind kind, SKBitmap label)

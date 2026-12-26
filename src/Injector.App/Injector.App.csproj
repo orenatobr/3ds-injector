@@ -10,10 +10,6 @@
   <PropertyGroup Condition="'$(RuntimeIdentifier)' == 'win-x64'">
     <ApplicationIcon>Assets/app.ico</ApplicationIcon>
   </PropertyGroup>
-  <ItemGroup Condition="'$(GbaTemplate)' != ''">
-    <!-- A private build with the user's own GBA Virtual Console CIA inside (see packaging/README). Never for a public release. -->
-    <EmbeddedResource Include="$(GbaTemplate)" LogicalName="gba-vc-template.cia" />
-  </ItemGroup>
   <ItemGroup>
     <AvaloniaResource Include="Assets/app.png" />
     <ProjectReference Include="../Injector.Core/Injector.Core.csproj" />

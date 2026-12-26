@@ -59,7 +59,7 @@ public class RobustnessTests
         {
             var m = (byte[])banner.Clone();
             for (var k = 0; k < 1 + i % 4; k++) m[rnd.Next(i % 2 == 0 ? 0x200 : m.Length)] = (byte)rnd.Next(256);
-            Attempt(() => { var b = Banner.Parse(m); VcStyle.Supports(b); new Cgfx(b.Cgfx).Textures(); });
+            Attempt(() => { var b = Banner.Parse(m); new Cgfx(b.Cgfx).Textures(); });
         }
     }
 
