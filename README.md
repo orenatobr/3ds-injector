@@ -12,8 +12,9 @@ Menu like any other title. There is a macOS app (Apple silicon) and a Windows ex
 - **Game Boy Advance** uses the Virtual Console method of [New Super Ultimate Injector](https://gamebrew.org/wiki/New_Super_Ultimate_Injector_3DS)
   (Asdolo): the ROM goes into a Virtual Console GBA title, so the 3DS runs it with its own GBA hardware mode.
 - **Nintendo 64** makes one CIA per game that runs on [ctr64](https://github.com/gl91306/ctr64) (Mupen64Plus-Next and GLideN64
-  on the 3DS). The emulator is inside the app. The title behaves like a Virtual Console one: HOME button prompt, the notice on
-  the bottom screen, and the same banner, sound and icon.
+  on the 3DS). It needs a **New 3DS**: every CIA is built in ctr64's 178 MB memory mode, which an Old 3DS does not have. The
+  emulator is inside the app. The title behaves like a Virtual Console one: HOME button prompt, the notice on the bottom screen,
+  and the same banner, sound and icon.
 
 **Neither needs a file of yours.** Both can be made from the ROM alone: the app has its own base for a GBA Virtual Console title,
 and draws its own banner and icon in the Virtual Console look (a framed screen and a name plate on the banner model, the icon bevel, and
@@ -47,12 +48,19 @@ blocked by Gatekeeper; the command above avoids that. You can also take the file
 | Option | Where | What it does |
 |---|---|---|
 | Save memory | GBA | Detected from the ROM (SRAM, EEPROM, Flash, clock). EEPROM games do not say if they have 8 or 64 KiB, so 8 KiB is assumed; if saving fails, choose 64 KiB. |
-| 178 MB memory mode | N64 | New 3DS only. ctr64 recommends it for 64 MiB games such as Conker's Bad Fur Day and Pokémon Stadium 2. Checked for you when the ROM is 64 MiB. |
-| Game settings | N64 | `settings.txt` of the game: filter, frame skip, button map and the rest. ctr64 also edits it from its own menu on the console. |
+| Game settings | N64 | `settings.txt` of the game: filter, frame skip, button map and the rest. ctr64 also edits it from its own menu on the console. Some games can start with their own defaults, for example Pokémon Stadium 2 (frame skip off). |
 | Year | both | Written on the banner plate ("Released: 1998"). Filled in for the games the author already had. |
 | Picture | both | A title screen or box art in PNG or JPEG; without one a placeholder is drawn. **Download** looks the ROM's file name up in [libretro-thumbnails](https://github.com/libretro-thumbnails) on GitHub, only when you press it. |
 | Cartridge labels folder | both | A folder of your own pictures (for example a pack of cartridge labels) named like the ROMs. When the ROM is chosen, the picture with the same name is taken for you; a picture you chose by hand is never replaced. Names are compared ignoring case, region tags and punctuation. Subfolders up to three levels deep are searched. |
 | 3D cartridge banner | both | **On by default.** The banner is a cartridge (a GBA or an N64 one) with the picture on its label and, under it, a plate with the console, the name and the year. It rests facing you for five seconds, then turns once around (showing the back of the cartridge), and repeats; the plate stays where it is. The preview plays exactly that. **Download** then looks for the box art first and crops it to the shape of the label. The icon keeps the Virtual Console frame. Untick it for a flat banner in the Virtual Console style (purple frame for GBA, green for N64). See below. |
+
+Two things to know about the N64 settings on the console. The settings of a `games/<ROM>.txt` file that already exists on the SD
+card win over the ones inside the CIA, so a new default (for example the frame skip of Pokémon Stadium 2) does not show on a
+console that already has that file: delete the file to get it. The 31 known games use a fixed ROM name inside the CIA (for example
+`Super Mario 64 (USA)`; the list is `N64Catalog.RomNames` in `src/Injector.Core/N64/N64Catalog.cs`). If you made a CIA of one of
+them with an earlier version from a file with another name, rename that game's save and its `games/<ROM>.txt` in
+`sdmc:/3ds/ctr64/` (the `saves` and `games` folders) to the new name. And do not use `sdmc:/3ds/ctr64/r32.txt` with these CIAs: the
+32-bit mode stubs cannot reach their 32 MB translation cache.
 
 ### The 3D cartridge banner
 
