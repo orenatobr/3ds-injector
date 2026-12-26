@@ -40,8 +40,7 @@ public class CartridgeTests
         using var label = Colors();
         var model = Assert.Single(new Cgfx(CartridgeBanner.BuildModel(kind, label, "My Game", "1999")).Models());
 
-        var bone = Assert.Single(model.Bones);
-        Assert.Equal(0, bone.Billboard); // the plain model's bone turns to face the camera, a cartridge must not
+        Assert.All(model.Bones, bone => Assert.Equal(0, bone.Billboard)); // the plain model's bone turns to face the camera, a cartridge must not
         var mesh = Assert.Single(model.Meshes);
         Assert.InRange(mesh.Shape.Positions.Length, 24, 255); // byte indices
         Assert.All(mesh.Shape.SubMeshes, sm =>
@@ -157,22 +156,84 @@ public class CartridgeTests
 
     [Theory]
     [MemberData(nameof(Kinds))]
-    public void The_name_plate_sits_under_the_cartridge_and_stays_readable_while_it_turns(CartridgeKind kind)
+    public void The_name_plate_is_its_own_sub_mesh_on_a_bone_that_is_never_animated(CartridgeKind kind)
+    {
+        using var label = Colors();
+        var model = Assert.Single(new Cgfx(CartridgeBanner.BuildModel(kind, label, "My Game", "1999")).Models());
+        Assert.Equal(["banner", "plate"], model.Bones.Select(b => b.Name).ToArray());
+        var subMeshes = Assert.Single(model.Meshes).Shape.SubMeshes;
+        Assert.Equal(2, subMeshes.Length);
+        Assert.Equal([0], subMeshes[0].BoneIndices);                // the cartridge turns with the first bone
+        Assert.Equal([1], subMeshes[1].BoneIndices);                // the plate sits on the second one
+        Assert.Equal(2, subMeshes[1].Triangles.Length / 3);         // one quad
+        var animation = Assert.Single(model.Animations);
+        Assert.Equal(["banner"], animation.Tracks.Select(t => t.Target).Distinct().ToArray()); // nothing animates the plate's bone
+    }
+
+    [Theory]
+    [MemberData(nameof(Kinds))]
+    public void The_name_plate_sits_under_the_cartridge_stays_still_and_stays_readable(CartridgeKind kind)
     {
         using var label = Colors();
         using var scene = BannerScene.Load(CartridgeBanner.Build(kind, label, "My Game", "1999"));
-        foreach (var t in new[] { 0.0, 6.0 })
+        using var rest = scene.Render(0, 640, 480);
+        using var turned = scene.Render(6, 640, 480);   // half way through the turn
+
+        static List<int> PlateRows(SKBitmap f)
         {
-            using var f = scene.Render(t, 640, 480);
             // rows of the lowest block of opaque pixels: the plate, under the cartridge and a gap
             var rows = Enumerable.Range(0, f.Height).Where(y => Enumerable.Range(0, f.Width).Any(x => f.GetPixel(x, y).Alpha > 200)).ToList();
             var blocks = rows.Select((y, i) => (y, i)).Where(p => p.i == 0 || p.y != rows[p.i - 1] + 1).Select(p => p.y).ToList();
-            Assert.Equal(2, blocks.Count);                                        // the cartridge, then the plate
-            var plate = rows.Where(y => y >= blocks[1]).ToList();
-            var pixels = plate.SelectMany(y => Enumerable.Range(0, f.Width).Select(x => f.GetPixel(x, y))).Where(c => c.Alpha > 200).ToList();
-            Assert.Contains(pixels, c => c.Red > 235 && c.Green > 235 && c.Blue > 235);   // the white of the plate
-            Assert.Contains(pixels, c => c.Red < 90 && c.Green < 90 && c.Blue < 90);      // the dark letters of the name
+            Assert.Equal(2, blocks.Count);                                  // the cartridge, then the plate
+            return rows.Where(y => y >= blocks[1]).ToList();
         }
+
+        var restRows = PlateRows(rest);
+        var turnedRows = PlateRows(turned);
+        Assert.Equal(restRows, turnedRows);                                 // the plate does not move
+        var same = 0;
+        var total = 0;
+        foreach (var y in restRows)
+            for (var x = 0; x < rest.Width; x++)
+            {
+                total++;
+                var (a, b) = (rest.GetPixel(x, y), turned.GetPixel(x, y));
+                if (Math.Abs(a.Red - b.Red) + Math.Abs(a.Green - b.Green) + Math.Abs(a.Blue - b.Blue) + Math.Abs(a.Alpha - b.Alpha) < 30) same++;
+            }
+        Assert.True(same > total * 0.99, $"the plate looks the same at rest and half way through the turn ({same} of {total} pixels)");
+
+        var pixels = restRows.SelectMany(y => Enumerable.Range(0, rest.Width).Select(x => rest.GetPixel(x, y))).Where(c => c.Alpha > 200).ToList();
+        Assert.Contains(pixels, c => c.Red > 235 && c.Green > 235 && c.Blue > 235);   // the white of the plate
+        Assert.Contains(pixels, c => c.Red < 90 && c.Green < 90 && c.Blue < 90);      // the dark letters of the name
+    }
+
+    [Theory]
+    // The trees of dictionaries of real banner models (reference bit, left, right of every node, the root first): the textures, the
+    // materials, the animation groups and the visibility animation.
+    [InlineData("COMMON1,COMMON2,COMMON3,COMMON_Env", "-1,53,49,48,78", "4,0,1,2,1", "0,2,3,3,4")]
+    [InlineData("RootM,BodyM,title", "-1,38,27,37", "1,0,1,2", "0,3,2,3")]
+    [InlineData("SkeletalAnimation,VisibilityAnimation,MaterialAnimation", "-1,134,150,44", "2,0,1,3", "0,3,2,1")]
+    [InlineData("IsVisible,Meshes[0].IsVisible,Meshes[1].IsVisible,Meshes[2].IsVisible,IsBranchVisible", "-1,70,150,56,57,118", "2,0,5,2,3,1", "0,1,4,3,4,5")]
+    [InlineData("banner", "-1,46", "1,0", "0,1")]
+    public void Dictionaries_are_built_like_those_of_real_models(string names, string references, string lefts, string rights)
+    {
+        var entries = names.Split(',').Select(n => (n, 0, 0)).ToArray();
+        var b = new byte[0xC + 16 * (entries.Length + 1)];
+        CartridgeBanner.Dictionary(b, 0, entries);
+        Assert.Equal("DICT", System.Text.Encoding.ASCII.GetString(b, 0, 4));
+        Assert.Equal((uint)b.Length, Bin.U32(b, 4));
+        Assert.Equal((uint)entries.Length, Bin.U32(b, 8));
+        var nodes = Enumerable.Range(0, entries.Length + 1).Select(i => 0xC + 16 * i).ToList();
+        Assert.Equal(references, string.Join(",", nodes.Select(n => (int)Bin.U32(b, n))));
+        Assert.Equal(lefts, string.Join(",", nodes.Select(n => Bin.U32(b, n + 4) & 0xFFFF)));
+        Assert.Equal(rights, string.Join(",", nodes.Select(n => Bin.U32(b, n + 4) >> 16)));
+    }
+
+    [Fact]
+    public void A_dictionary_refuses_the_same_name_twice()
+    {
+        var b = new byte[0xC + 16 * 3];
+        Assert.Throws<InjectorException>(() => CartridgeBanner.Dictionary(b, 0, ("a", 0, 0), ("a", 0, 0)));
     }
 
     [Fact]
