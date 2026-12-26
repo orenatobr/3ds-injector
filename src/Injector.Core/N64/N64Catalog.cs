@@ -85,4 +85,7 @@ public static class N64Catalog
         // Pokemon Stadium 2: ctr64's compatibility measurements used frameskip=0 for this game.
         [0x03571182892FD06D] = new Dictionary<string, string> { ["frameskip"] = "0" },
     };
+
+    /// <summary>Games whose border crop is off from the first run, by header CRC: Pokemon Stadium 2 and Perfect Dark.</summary>
+    public static readonly IReadOnlySet<ulong> NoCrop = new HashSet<ulong> { 0x03571182892FD06D, 0x41F2B98FB458B466 };
 }

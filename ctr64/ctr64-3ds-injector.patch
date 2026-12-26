@@ -52,7 +52,7 @@ diff -ruN -x .git -x build -x .DS_Store a/ctr64/src/main.c b/ctr64/src/main.c
              if (r != MENU_CONTINUE) {
                  g_quit = r;
                  break;
-@@ -1533,9 +1536,60 @@
+@@ -1533,9 +1536,71 @@
  }
  
  /* DEV ONLY - remove: the app's thread count (resource limit) appended to threads.txt */
@@ -102,6 +102,17 @@ diff -ruN -x .git -x build -x .DS_Store a/ctr64/src/main.c b/ctr64/src/main.c
 +            cfg_append(out, "romfs:/settings.txt");
 +            fclose(out);
 +        }
++        /* the app embeds romfs:/nocrop for games that look wrong with the border crop; the marker sits next to
++         * the game's settings, so deleting that settings file on the SD card writes the marker again */
++        FILE *mark = fopen("romfs:/nocrop", "r");
++        if (mark) {
++            fclose(mark);
++            char off[300];
++            snprintf(off, sizeof(off), "%.*s.nocrop", (int)(strlen(cfg) - 4), cfg);
++            FILE *n = fopen(off, "w");
++            if (n)
++                fclose(n);
++        }
 +    }
 +    return true;
 +}
@@ -113,7 +124,7 @@ diff -ruN -x .git -x build -x .DS_Store a/ctr64/src/main.c b/ctr64/src/main.c
      bool new3ds = false;
  
      ctr64_time_mark("start");
-@@ -1598,7 +1652,10 @@
+@@ -1598,7 +1663,10 @@
      ctr64_time_mark("video ready");
      RomBrowserResult choice = ROM_BROWSER_QUIT;
      /* Development aid: <data dir>/autoboot.txt holding a ROM path skips the browser. */
@@ -125,7 +136,7 @@ diff -ruN -x .git -x build -x .DS_Store a/ctr64/src/main.c b/ctr64/src/main.c
      if (ab) {
          if (fgets(rom, sizeof(rom), ab)) {
              rom[strcspn(rom, "\r\n")] = 0;
-@@ -1658,7 +1715,7 @@
+@@ -1658,7 +1726,7 @@
          ctr64_time_mark("core ready");
          /* the memory reserve (ctr64_mem_prepare) is decided by the anti-aliasing setting before the
           * ROM is loaded; menu_init loads the settings again later */
@@ -134,7 +145,7 @@ diff -ruN -x .git -x build -x .DS_Store a/ctr64/src/main.c b/ctr64/src/main.c
          settings_publish();
          menu_screen_suspend(true);
          video_set_wide(g_settings.wide_mode && !g_settings.bottom_game && video_wide_supported());
-@@ -1674,7 +1731,7 @@
+@@ -1674,7 +1742,7 @@
              else
                  g_stats = prof_stats_begin(DATA_DIR "/stats.log"); /* written by a background thread */
              ctr64_time_mark("stats log open");
@@ -143,7 +154,7 @@ diff -ruN -x .git -x build -x .DS_Store a/ctr64/src/main.c b/ctr64/src/main.c
              border_prepare(rom); /* the sides of a 4:3 picture */
              ctr64_time_mark("menu ready");
              static aptHookCookie apt_cookie;
-@@ -1701,7 +1758,12 @@
+@@ -1701,7 +1769,12 @@
                  core_host_flush_log();
              }
              ctr64_time_mark("game starts");
@@ -156,7 +167,7 @@ diff -ruN -x .git -x build -x .DS_Store a/ctr64/src/main.c b/ctr64/src/main.c
              ctr64_time_mark("game left");
              g_watchdog_quit = true;
              if (wd) {
-@@ -1738,7 +1800,7 @@
+@@ -1738,7 +1811,7 @@
      /* back to the game list: the app restarts itself, everything starts clean (GLideN64 and the
       * core keep static state that a second game in the same process would inherit). A .3dsx
       * returns to the Homebrew Launcher instead. */
@@ -165,7 +176,7 @@ diff -ruN -x .git -x build -x .DS_Store a/ctr64/src/main.c b/ctr64/src/main.c
          FILE *rf = fopen(DATA_DIR "/relaunch.txt", "w");
          if (rf) {
              fprintf(rf, "%lld %s\n", (long long)time(NULL), rom);
-@@ -1747,7 +1809,7 @@
+@@ -1747,7 +1820,7 @@
      }
      if (remote_active()) /* a remote test ended (or a restart was asked for): back to remote mode */
          g_quit = MENU_GAME_LIST;
@@ -404,6 +415,24 @@ diff -ruN -x .git -x build -x .DS_Store a/ctr64/src/menu.h b/ctr64/src/menu.h
 +MenuResult menu_home(void);
  /* true while menu_run() owns the UI canvas (guards background/log console writes) */
  bool menu_is_open(void);
+diff -ruN -x .git -x build -x .DS_Store a/ctr64/src/platform/ctr_jit.c b/ctr64/src/platform/ctr_jit.c
+--- a/ctr64/src/platform/ctr_jit.c
++++ b/ctr64/src/platform/ctr_jit.c
+@@ -787,12 +787,9 @@
+             fclose(js);
+         }
+     }
+-    {   /* dev switch r32.txt: opt-in 32-bit register mode (new_dynarec.c ctr64_r32_*) */
++    {   /* 32-bit register mode (new_dynarec.c ctr64_r32_*) is always off: its stubs cannot reach the 32 MB code cache, so r32.txt is ignored */
+         extern int ctr64_r32_on;
+-        FILE *r32 = fopen("sdmc:/3ds/ctr64/r32.txt", "r");
+-        ctr64_r32_on = r32 != NULL;
+-        if (r32)
+-            fclose(r32);
++        ctr64_r32_on = 0;
+     }
+     {   /* dev switch bbcount.txt: basic block counters in compiled code (new_dynarec.c, profiling) */
+         extern int ctr64_bbcount;
 diff -ruN -x .git -x build -x .DS_Store a/ctr64/src/ui/ui.c b/ctr64/src/ui/ui.c
 --- a/ctr64/src/ui/ui.c
 +++ b/ctr64/src/ui/ui.c
@@ -1103,6 +1132,20 @@ diff -ruN -x .git -x build -x .DS_Store a/third_party/mupen64plus-libretro-nx/mu
      exception_general(r4300);
      return get_addr_ht(state->pcaddr);
  }
+@@ -11351,8 +11365,11 @@
+   ctr64_ct_sync();
+   const u_int image=(u_int)((u_char *)out-(u_char *)base_addr);
+   ctr64_pcache_stat[2]=image>>10;
+-  if(ctr64_cache_wrapped) return -1;
+-  if(image==0||image>(1u<<(TARGET_SIZE_2-1))) return -2; /* restorable: up to half the cache */
++  if(ctr64_cache_wrapped||image==0||image>(1u<<(TARGET_SIZE_2-1))) { /* restorable: up to half the cache */
++    /* this session cannot be kept, but the file restored at start is untouched and still good */
++    if(ctr64_pc_loaded_image) ctr64_pc_mark(CTR64_PC_MAGIC);
++    return ctr64_cache_wrapped?-1:-2;
++  }
+   if(ctr64_pc_loaded_image&&image-ctr64_pc_loaded_image<ctr64_pc_loaded_image/32u&&ctr64_pc_mark(CTR64_PC_MAGIC)) {
+     ctr64_pcache_stat[2]=ctr64_pc_loaded_image>>10; /* under 3% new code: the restored file again */
+     return (int)ctr64_pcache_stat[0];
 diff -ruN -x .git -x build -x .DS_Store a/third_party/mupen64plus-libretro-nx/mupen64plus-core/src/device/r4300/new_dynarec/new_dynarec.h b/third_party/mupen64plus-libretro-nx/mupen64plus-core/src/device/r4300/new_dynarec/new_dynarec.h
 --- a/third_party/mupen64plus-libretro-nx/mupen64plus-core/src/device/r4300/new_dynarec/new_dynarec.h
 +++ b/third_party/mupen64plus-libretro-nx/mupen64plus-core/src/device/r4300/new_dynarec/new_dynarec.h

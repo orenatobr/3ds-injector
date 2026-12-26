@@ -22,6 +22,14 @@ if (args.Length > 2)
 }
 Array.Clear(ncch.ExHeader, 0, 8);
 "ctr64"u8.CopyTo(ncch.ExHeader);
+// build.sh's CIA has no RomFS and no 178 MB mode, so makerom marks it "NotUseRomFS" (bit 0 of 0x24F; 0x64F in the descriptor) and
+// sets the system mode extension to 1 (low nibble of 0x20D; 0x60D). The console-tested CIAs have the bit clear and the nibble at 2.
+foreach (var o in new[] { 0x24F, 0x64F }) ncch.ExHeader[o] &= 0xFE;
+foreach (var o in new[] { 0x20D, 0x60D }) ncch.ExHeader[o] = (byte)((ncch.ExHeader[o] & 0xF0) | 2);
+// the same for the NCCH flags: without a RomFS makerom writes content type 2 (executable) and sets "NoMountRomFS" (flags[7] bit 1),
+// and a game CIA must mount its RomFS: content type 3 (executable and data), flag clear, as in the tested CIAs.
+ncch.Header[0x18D] |= 1;
+ncch.Header[0x18F] &= 0xFD;
 cia.Content = ncch.Build();
 cia.Seal(cia.TitleId, TitleIds.SaveDataSize(ncch.ExHeader));
 File.WriteAllBytes(args[1], cia.Build());
