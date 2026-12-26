@@ -69,7 +69,6 @@ public sealed partial class MainWindow : Window
         OutPath.TextChanged += (_, _) => { if (!_loading) _outEdited = (OutPath.Text ?? "") != _autoOut; AfterEdit(); };
         SaveCombo.SelectionChanged += (_, _) => AfterEdit();
         Cartridge.IsCheckedChanged += (_, _) => AfterEdit();
-        BigMem.IsCheckedChanged += (_, _) => AfterEdit();
 
         _loading = true;
         if (_settings.Mode == "n64") ModeN64.IsChecked = true;
@@ -201,9 +200,7 @@ public sealed partial class MainWindow : Window
                 _n64 = N64RomInfo.Read(z64);
                 _suggestedId = Injection.SuggestN64Id(z64);
                 var known = N64Catalog.Known.TryGetValue(_n64.Crc, out var k) ? k : default;
-                var big = data.Length >= 64 << 20;
                 SetStatus(RomDot, RomStatus, "good", $"{(_n64.InternalName.Length > 0 ? _n64.InternalName : "N64 ROM")}, {data.Length / 1024.0 / 1024.0:0.#} MiB");
-                if (big && !_titleEdited) BigMem.IsChecked = true;
                 SetDefaults(known.Title ?? CleanTitle(stem));
                 if (known.Year > 0 && string.IsNullOrWhiteSpace(YearBox.Text)) YearBox.Text = known.Year.ToString(CultureInfo.InvariantCulture);
             }
@@ -407,7 +404,7 @@ public sealed partial class MainWindow : Window
             {
                 var req = new N64Request
                 {
-                    RomPath = _romPath!, OutputPath = OutPath.Text!.Trim(), Title = title, UniqueId = id, BigMemory = BigMem.IsChecked == true,
+                    RomPath = _romPath!, OutputPath = OutPath.Text!.Trim(), Title = title, UniqueId = id,
                     Settings = SettingsBox.Text is { Length: > 0 } s && s != N64Settings.Build() ? s.Replace("\r\n", "\n") : null,
                     Picture = _picture, Year = year,
                     Cartridge = Cartridge.IsChecked == true,
