@@ -126,7 +126,7 @@ public class CartridgeTests
     [Theory]
     [InlineData(CartridgeKind.Gba)]
     [InlineData(CartridgeKind.N64)]
-    public void The_back_of_the_cartridge_has_a_dark_label_that_the_front_does_not(CartridgeKind kind)
+    public void The_back_of_the_cartridge_shows_its_label_and_screws_when_it_turns(CartridgeKind kind)
     {
         using var label = Colors();
         using var scene = BannerScene.Load(CartridgeBanner.Build(kind, label, "My Game", "1999"));
@@ -145,8 +145,13 @@ public class CartridgeTests
         using var front = scene.Render(0, 640, 480);
         using var turned = scene.Render(6, 640, 480); // half way through the turn: the back is facing the camera
         var (dFront, dBack) = (Dark(front), Dark(turned));
-        Assert.True(dBack > 8000, $"the back label is dark and big, found {dBack} dark pixels");
-        Assert.True(dBack > dFront * 3, $"more dark on the back ({dBack}) than on the front ({dFront})");
+        if (kind == CartridgeKind.N64)
+        {
+            // the N64 back is a big dark sticker
+            Assert.True(dBack > 8000, $"the back label is dark and big, found {dBack} dark pixels");
+            Assert.True(dBack > dFront * 3, $"more dark on the back ({dBack}) than on the front ({dFront})");
+        }
+        else Assert.True(dBack > 300, $"the GBA back shows its recess and its two screw holes, found {dBack} dark pixels"); // plastic-coloured label
     }
 
     [Fact]
@@ -154,8 +159,8 @@ public class CartridgeTests
     {
         // Measured on a photo of a real cartridge: 1.5 times as wide as tall, a domed centre column higher than the wings,
         // and a label that is taller than it is wide.
-        Assert.True(CartridgeBanner.LabelWidthOf(CartridgeKind.N64) < CartridgeBanner.LabelHeight);
-        Assert.True(CartridgeBanner.LabelWidthOf(CartridgeKind.Gba) > CartridgeBanner.LabelHeight);
+        Assert.True(CartridgeBanner.LabelWidthOf(CartridgeKind.N64) < CartridgeBanner.LabelHeightOf(CartridgeKind.N64));
+        Assert.True(CartridgeBanner.LabelWidthOf(CartridgeKind.Gba) > CartridgeBanner.LabelHeightOf(CartridgeKind.Gba));
 
         using var label = Colors();
         using var scene = BannerScene.Load(CartridgeBanner.Build(CartridgeKind.N64, label, "My Game", "1999"));
@@ -178,6 +183,35 @@ public class CartridgeTests
         var centre = FirstOpaque((left + right) / 2);
         var wingEdge = FirstOpaque(left + (int)(width * 0.03));
         Assert.True(wingEdge - centre > height * 0.12, $"the outer corner of a wing is lower than the middle of the top ({wingEdge} vs {centre})");
+    }
+
+    [Fact]
+    public void The_GBA_cartridge_is_dark_grey_with_a_flange_across_the_top_and_a_two_to_one_label()
+    {
+        // Measured on photos of a real one: charcoal plastic, a flange wider than the body under it, a label twice as wide as tall.
+        using var label = Colors();
+        using var scene = BannerScene.Load(CartridgeBanner.Build(CartridgeKind.Gba, label, "My Game", "1999"));
+        using var f = scene.Render(0, 640, 480);
+        int top = -1, bottom = -1;
+        for (var y = 0; y < f.Height; y++)
+        {
+            var any = Enumerable.Range(0, f.Width).Any(x => f.GetPixel(x, y).Alpha > 200);
+            if (!any) { if (top >= 0) break; continue; }
+            if (top < 0) top = y;
+            bottom = y;
+        }
+        int Width(double at)
+        {
+            var y = top + (int)((bottom - top) * at);
+            var xs = Enumerable.Range(0, f.Width).Where(x => f.GetPixel(x, y).Alpha > 200).ToList();
+            return xs.Max() - xs.Min() + 1;
+        }
+        Assert.True(Width(0.12) > Width(0.5) * 1.02, $"the flange ({Width(0.12)}) is wider than the body ({Width(0.5)})");
+        Assert.True(Width(0.5) > Width(0.9) * 1.005, $"the body ({Width(0.5)}) is wider than the foot ({Width(0.9)})");
+
+        var plastic = f.GetPixel(f.Width / 2, top + (int)((bottom - top) * 0.1));
+        Assert.True(plastic.Red < 135 && plastic.Red > 60, $"the plastic is dark grey, was {plastic}");
+        Assert.Equal(2, CartridgeBanner.LabelWidthOf(CartridgeKind.Gba) / CartridgeBanner.LabelHeightOf(CartridgeKind.Gba));
     }
 
     [Theory]
