@@ -33,8 +33,10 @@ public static class CartridgeBanner
     /// <summary>The animation: seconds at rest facing the front, then seconds for one turn (30 frames per second in the file).</summary>
     private const float RestFrames = 150, TurnFrames = 60, EndFrames = 300;
 
-    // The texture (256x256) from the top: the label, the name plate under it (256x32) and four rows of plain grey for the plastic.
-    private const int AtlasWidth = 256, AtlasHeight = 256, PlateTop = 160, PlateHeight = 32, StripTop = 192, CellHeight = 16;
+    // The texture (256x256) from the top: the label, the name plate under it (256x32), four small cells of plain grey for the plastic
+    // and the label of the back (squeezed into 40 rows; it is drawn at its real proportion and stretched back when it is mapped).
+    private const int AtlasWidth = 256, AtlasHeight = 256, PlateTop = 160, PlateHeight = 32, StripTop = 192, CellHeight = 6;
+    private const int BackTop = StripTop + 4 * CellHeight, BackHeight = AtlasHeight - BackTop;
 
     /// <summary>Height of the whole model (cartridge, gap and plate) in model units; the cartridge is scaled to fit it.</summary>
     private const float ModelHeight = 13.4f, PlateGap = 0.5f;
@@ -93,7 +95,7 @@ public static class CartridgeBanner
     /// </summary>
     private sealed record Shape(
         Vector2[][] Pieces, Vector2[] Outline, Vector2 LabelCenter, Vector2 LabelSize, float Depth, float ConnectorY,
-        Vector4[]? Marks = null, float Frame = 0.45f, int FrameCell = CellDark, int DarkFrom = 1);
+        Vector4[]? Marks = null, float Frame = 0.45f, int FrameCell = CellDark, int DarkFrom = 1, Vector4 Back = default, Vector4[]? BackMarks = null);
 
     private static Shape ShapeOf(CartridgeKind kind) => kind == CartridgeKind.Gba
         ? new Shape(
@@ -105,7 +107,8 @@ public static class CartridgeBanner
                 new(-10.5f, -6.5f), new(10.5f, -6.5f), new(10.5f, -5.1f), new(12, -5.1f), new(12, 5.3f),
                 new(10.8f, 6.5f), new(-10.8f, 6.5f), new(-12, 5.3f), new(-12, -5.1f), new(-10.5f, -5.1f),
             ],
-            new Vector2(0, 0.6f), new Vector2(14.4f, 9.6f), 3.0f, -6.5f)
+            new Vector2(0, 0.6f), new Vector2(14.4f, 9.6f), 3.0f, -6.5f,
+            Back: new Vector4(0, 0.7f, 7.4f, 3.2f))
         // N64 Game Pak (116 x 76.6 x 18.5 mm, 17 x 11.2 x 2.7 here), measured on a photo: a flat bottom, a centre column with a
         // domed top and a nearly square label (half the width, most of the height), two side wings whose top slopes down to rounded
         // outer corners, thin grooves between them and a small step at the bottom of each wing.
@@ -129,12 +132,18 @@ public static class CartridgeBanner
             ],
             Frame: 0.1f,
             FrameCell: CellSide,
-            DarkFrom: 99);
+            DarkFrom: 99,
+            // the back (photo of a real one): a wide dark label under the dome and a screw hole on each side above it
+            Back: new Vector4(0, -0.55f, 5.8f, 3.05f),
+            BackMarks: [new(-5.2f, 4.3f, 0.25f, 0.25f), new(5.2f, 4.3f, 0.25f, 0.25f)]);
 
     // The strip beside the label holds four plain colours; a cell is addressed by its index.
     private const int CellFront = 0, CellBack = 1, CellSide = 2, CellDark = 3;
 
     private static float CellU() => 0.5f;
+
+    /// <summary>Width over height of the label on the back of a cartridge.</summary>
+    private static float BackAspect(Shape s) => s.Back.Z / s.Back.W;
 
     /// <summary>Texture coordinate (V up) of a row inside a cell; <paramref name="t"/> is 0 at the top of the cell and 1 at its bottom.</summary>
     private static float CellV(int cell, float t) => 1 - (StripTop + cell * CellHeight + 1 + t * (CellHeight - 2)) / AtlasHeight;
@@ -190,9 +199,29 @@ public static class CartridgeBanner
             At(new Vector2(r.X, r.Y), z, (float)LabelWidthOf(kind) / AtlasWidth, 1),
             At(new Vector2(l.X, r.Y), z, 0, 1),
         ], Vector3.UnitZ);
+
+        // The back: the screw holes, a dark frame and the label, seen from behind (so the texture runs from +X to -X).
+        BackQuad(mesh, At, s, back);
         mesh.PlateStart = mesh.Indices.Count;
         AddPlate(mesh, plateWidth, plateHeight, -ModelHeight / 2 + plateHeight / 2);
         return mesh;
+    }
+
+    private static void BackQuad(Mesh mesh, Func<Vector2, float, float, float, Vertex> at, Shape s, float back)
+    {
+        var (cx, cy, hw, hh) = (s.Back.X, s.Back.Y, s.Back.Z, s.Back.W);
+        foreach (var m in s.BackMarks ?? [])
+            Quad(mesh, new Vector2(m.X, m.Y), new Vector2(m.Z, m.W), back - 0.03f, at, CellU(), CellV(CellDark, 0.5f), -Vector3.UnitZ);
+        Quad(mesh, new Vector2(cx, cy), new Vector2(hw + 0.15f, hh + 0.15f), back - 0.04f, at, CellU(), CellV(CellDark, 0.5f), -Vector3.UnitZ);
+        float v0 = 1 - (BackTop + 1f) / AtlasHeight, v1 = 1 - (AtlasHeight - 1f) / AtlasHeight;
+        var l = new Vector2(cx - hw, cy - hh);
+        var r = new Vector2(cx + hw, cy + hh);
+        float u0 = 1f / AtlasWidth, u1 = 1 - 1f / AtlasWidth;
+        mesh.Polygon(
+        [
+            at(new Vector2(l.X, l.Y), back - 0.1f, u1, v1), at(new Vector2(r.X, l.Y), back - 0.1f, u0, v1),
+            at(new Vector2(r.X, r.Y), back - 0.1f, u0, v0), at(new Vector2(l.X, r.Y), back - 0.1f, u1, v0),
+        ], -Vector3.UnitZ);
     }
 
     private const float PlateWidthShare = 0.95f;
@@ -209,12 +238,12 @@ public static class CartridgeBanner
         mesh.Polygon([new(-x, y0, z, u0, vBottom), new(x, y0, z, u1, vBottom), new(x, y1, z, u1, vTop), new(-x, y1, z, u0, vTop)], Vector3.UnitZ);
     }
 
-    private static void Quad(Mesh mesh, Vector2 center, Vector2 half, float z, Func<Vector2, float, float, float, Vertex> at, float u, float v) =>
+    private static void Quad(Mesh mesh, Vector2 center, Vector2 half, float z, Func<Vector2, float, float, float, Vertex> at, float u, float v, Vector3? facing = null) =>
         mesh.Polygon(
         [
             at(center + new Vector2(-half.X, -half.Y), z, u, v), at(center + new Vector2(half.X, -half.Y), z, u, v),
             at(center + new Vector2(half.X, half.Y), z, u, v), at(center + new Vector2(-half.X, half.Y), z, u, v),
-        ], Vector3.UnitZ);
+        ], facing ?? Vector3.UnitZ);
 
     // ---- texture ----
 
@@ -238,7 +267,61 @@ public static class CartridgeBanner
         Cell(c, CellBack, Scale(187, k), Scale(153, k));
         Cell(c, CellSide, Scale(119, k), Scale(85, k));
         Cell(c, CellDark, new SKColor(51, 51, 51), new SKColor(34, 34, 34));
+        DrawBack(c, kind, title, year);
         return atlas;
+    }
+
+    /// <summary>
+    /// The label on the back: charcoal with the title and year, a code strip and lines standing in for fine print. It is drawn at the
+    /// real proportion of the label and then squeezed into the 40 rows of the atlas. Nothing of Nintendo's is used.
+    /// </summary>
+    private static void DrawBack(SKCanvas c, CartridgeKind kind, string title, string? year)
+    {
+        var aspect = BackAspect(ShapeOf(kind));
+        var (w, h) = (AtlasWidth, (int)MathF.Round(AtlasWidth / aspect));
+        using var art = new SKBitmap(w, h, SKColorType.Rgba8888, SKAlphaType.Unpremul);
+        using (var k = new SKCanvas(art))
+        {
+            k.Clear(new SKColor(30, 30, 30));
+            using var face = Styles.Face();
+            using (var edge = new SKPaint { Color = new SKColor(78, 78, 78), IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = 2 })
+                k.DrawRect(new SKRect(4, 4, w - 4, h - 4), edge);
+
+            using var ink = new SKPaint { Color = new SKColor(221, 221, 221), IsAntialias = true };
+            var line = string.IsNullOrWhiteSpace(year) ? title : $"{title} ({year})";
+            for (var size = 30; size >= 12; size -= 2)
+            {
+                using var f = new SKFont(face, size);
+                if (f.MeasureText(line) > 160 && size > 12) continue;
+                k.DrawText(line, 16, h * 0.28f, SKTextAlign.Left, f, ink);
+                break;
+            }
+            using (var tagFont = new SKFont(face, 14))
+            using (var dim = new SKPaint { Color = new SKColor(150, 150, 150), IsAntialias = true })
+                k.DrawText(kind == CartridgeKind.Gba ? "GBA" : "N64", 16, h * 0.28f + 22, SKTextAlign.Left, tagFont, dim);
+
+            // fine print: lines of different length
+            using var grey = new SKPaint { Color = new SKColor(120, 120, 120), IsAntialias = true };
+            float[] lengths = [150, 160, 140, 156, 90];
+            for (var i = 0; i < lengths.Length; i++)
+                k.DrawRoundRect(new SKRect(16, h * 0.5f + i * (h * 0.085f), 16 + lengths[i], h * 0.5f + i * (h * 0.085f) + 3.5f), 1.5f, 1.5f, grey);
+
+            // a code strip: light box with dark bars
+            var box = new SKRect(w - 66, h * 0.14f, w - 14, h * 0.4f);
+            using (var light = new SKPaint { Color = new SKColor(204, 204, 204) }) k.DrawRect(box, light);
+            using var bar = new SKPaint { Color = new SKColor(24, 24, 24) };
+            float[] widths = [2, 1, 3, 1, 1, 2, 3, 1, 2, 1, 1, 3, 2, 1, 1, 2];
+            var x = box.Left + 4;
+            for (var i = 0; i < widths.Length && x < box.Right - 4; i++, x += widths[i % widths.Length] + 1.5f)
+                if (i % 2 == 0) k.DrawRect(x, box.Top + 4, widths[i], box.Height - 8, bar);
+
+            using var seal = new SKPaint { Color = new SKColor(150, 150, 150), IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = 2 };
+            k.DrawRoundRect(new SKRect(w - 62, h * 0.6f, w - 18, h * 0.8f), 4, 4, seal);
+            using var dot = new SKPaint { Color = new SKColor(150, 150, 150), IsAntialias = true };
+            k.DrawCircle(w - 40, h * 0.7f, h * 0.05f, dot);
+        }
+        using var sampling = new SKPaint { IsAntialias = true };
+        c.DrawBitmap(art, new SKRect(0, 0, w, h), new SKRect(0, BackTop, AtlasWidth, AtlasHeight), sampling);
     }
 
     private static SKColor Scale(int grey, float k) => new((byte)(grey * k), (byte)(grey * k), (byte)(grey * k));
