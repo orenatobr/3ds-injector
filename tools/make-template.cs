@@ -3,7 +3,7 @@
 #:property PublishAot=false
 #:property NuGetAudit=false
 // Turns any CIA built from the patched ctr64 into the template the app embeds: the RomFS keeps only settings.txt and the
-// banner is dropped (the app always writes the Virtual Console banner of the user's template). The icon stays as a placeholder.
+// banner is dropped (the app always writes its own banner). The icon stays as a placeholder.
 //   dotnet run tools/make-template.cs <ctr64 single-game.cia> <out template.cia>
 using System.Text;
 using Injector.Core.Formats;

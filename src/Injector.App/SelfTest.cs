@@ -21,8 +21,6 @@ internal static class SelfTest
         var dir = Directory.CreateTempSubdirectory("injector-selftest-").FullName;
         try
         {
-            var tpl = Path.Combine(dir, "template.cia");
-            File.WriteAllBytes(tpl, Synthetic.GbaTemplate());
             var gbaRom = Path.Combine(dir, "game.gba");
             File.WriteAllBytes(gbaRom, Synthetic.GbaRom(2 << 20, "SELFTEST", "TEST", "SRAM_V113"));
             var n64Rom = Path.Combine(dir, "Game (USA).v64");
@@ -32,7 +30,7 @@ internal static class SelfTest
 
             Check("GBA CIA", () =>
             {
-                var r = Injection.RunGba(new GbaRequest { RomPath = gbaRom, TemplatePath = tpl, OutputPath = Path.Combine(dir, "g.cia"), Title = "Self Test" });
+                var r = Injection.RunGba(new GbaRequest { RomPath = gbaRom, OutputPath = Path.Combine(dir, "g.cia"), Title = "Self Test" });
                 var cia = Cia.Parse(File.ReadAllBytes(r.Path));
                 var code = Ncch.Parse(cia.Content).ExeFs.Get(".code");
                 return code.Length == (2 << 20) + 864 && code[code.Length - 864 + 8] == (byte)GbaSave.Sram && cia.TitleId == TitleIds.Make(0x0004000000000000, r.UniqueId);
@@ -43,10 +41,6 @@ internal static class SelfTest
                 var n = Ncch.Parse(Cia.Parse(File.ReadAllBytes(r.Path)).Content);
                 var rom = RomFsBuilder.Read(n.RomFs).Single(f => f.Path == "game/Game (USA).z64").Data;
                 return rom.Length == 0x20000 && Bin.U32Be(rom, 0) == 0x80371240;
-            });
-            Check("template check refuses the ctr64 CIA", () =>
-            {
-                try { Injection.InspectTemplate(Path.Combine(dir, "n.cia")); return false; } catch (InjectorException) { return true; }
             });
         }
         finally { try { Directory.Delete(dir, true); } catch (IOException) { } }

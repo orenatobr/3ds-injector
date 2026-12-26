@@ -5,6 +5,25 @@ project uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-26
+
+### Removed
+
+- **The template CIA of the original New Super Ultimate Injector method.** The window no longer asks for a GBA Virtual Console CIA
+  of yours, no longer searches Downloads, Documents and Desktop for one, and a build with such a file inside (`TEMPLATE=...` in
+  the packaging scripts) is gone too. A GBA title is always built on the app's own base (experimental), and the banner, the icon and
+  the jingle are always the app's own. The step numbers of the window are now 1 ROM, 2 picture, 3 output. The Nintendo banner model
+  handling that only served the template (reading its pictures, recolouring its frame, taking its sound) was deleted with it. The
+  setting that remembered the template path is ignored if an old settings file still has it.
+- The N64 and GBA requests lost their `TemplatePath`, `Injection.InspectTemplate` and `TemplateFinder` are gone, and
+  `CartridgeBanner.Build` no longer takes a sound (it is always the app's jingle).
+
+### Changed
+
+- The green frame option now says "instead of purple" (it used to say "instead of the template's own").
+- The Game Boy Advance tile says the app's own base is experimental, and the screenshots in the README show the current window.
+- The UI self test no longer writes to the user's own settings file: it uses a temporary data folder unless `INJECTOR_DATA` is set.
+
 ## [1.5.1] - 2026-12-26
 
 ### Fixed

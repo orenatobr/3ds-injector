@@ -31,7 +31,7 @@
           <RadioButton Name="ModeGba" Classes="tile" GroupName="Mode" IsChecked="True">
             <StackPanel Spacing="2">
               <TextBlock Classes="label" Text="Game Boy Advance" />
-              <TextBlock Classes="sub" Text="Virtual Console title, built on the app's own base or on a CIA of yours" />
+              <TextBlock Classes="sub" Text="Virtual Console title, built on the app's own base (experimental)" />
             </StackPanel>
           </RadioButton>
           <RadioButton Name="ModeN64" Classes="tile" Margin="0" GroupName="Mode">
@@ -105,32 +105,14 @@
             </StackPanel>
           </Border>
 
-          <!-- 2 template -->
-          <Border Name="TemplateCard" Classes="card">
-            <StackPanel Spacing="12">
-              <StackPanel Orientation="Horizontal" Spacing="10">
-                <Border Classes="stepnum"><TextBlock Text="2" /></Border>
-                <TextBlock Name="TemplateTitle" Classes="h2" Text="GBA Virtual Console template" VerticalAlignment="Center" />
-              </StackPanel>
-              <TextBlock Name="TemplateHelp" Classes="sub" Text="Any GBA Virtual Console CIA with decrypted content, such as one you injected before. Every title gets its 3D banner, its sound and its icon frame, and for GBA the console side of the title, from this file. The app never changes it. Nothing from Nintendo is bundled with this app." />
-              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                <TextBox Name="TemplatePath" IsReadOnly="True" Classes="locked" PlaceholderText="Choose the template CIA" AutomationProperties.Name="Template CIA path" />
-                <Button Name="TemplateBrowse" Grid.Column="1" Classes="ghost browse">
-                  <StackPanel Orientation="Horizontal" Spacing="8"><Path Classes="icon muted" Data="{StaticResource IconFolder}" /><TextBlock Text="Browse" /></StackPanel>
-                </Button>
-              </Grid>
-              <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8"><Ellipse Name="TemplateDot" Classes="dot" /><TextBlock Name="TemplateStatus" Grid.Column="1" Classes="sub" TextWrapping="Wrap" Text="No template chosen" /></Grid>
-            </StackPanel>
-          </Border>
-
-          <!-- 3 art -->
+          <!-- 2 art -->
           <Border Classes="card">
             <StackPanel Spacing="12">
               <StackPanel Orientation="Horizontal" Spacing="10">
-                <Border Classes="stepnum"><TextBlock Text="3" /></Border>
+                <Border Classes="stepnum"><TextBlock Text="2" /></Border>
                 <TextBlock Classes="h2" Text="Banner and icon picture" VerticalAlignment="Center" />
               </StackPanel>
-              <CheckBox Name="GreenFrame" Content="Green frame (N64 colour) instead of the template's own" />
+              <CheckBox Name="GreenFrame" Content="Green frame (the N64 colour) instead of purple" />
               <StackPanel Spacing="4">
                 <CheckBox Name="Cartridge" Content="3D cartridge banner (experimental)" />
                 <TextBlock Classes="sub warn" TextWrapping="Wrap" Text="The HOME Menu shows a cartridge with the game's label that rests facing you for a few seconds and then turns once around. The app draws the model itself and the preview is what it will show, but this has not been tried on a console yet: if the HOME Menu misbehaves after installing, delete the title in Settings, Data Management." />
@@ -163,11 +145,11 @@
             </StackPanel>
           </Border>
 
-          <!-- 4 output -->
+          <!-- 3 output -->
           <Border Classes="card">
             <StackPanel Spacing="12">
               <StackPanel Orientation="Horizontal" Spacing="10">
-                <Border Classes="stepnum"><TextBlock Text="4" /></Border>
+                <Border Classes="stepnum"><TextBlock Text="3" /></Border>
                 <TextBlock Classes="h2" Text="Output" VerticalAlignment="Center" />
               </StackPanel>
               <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">

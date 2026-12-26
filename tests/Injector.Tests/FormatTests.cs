@@ -142,27 +142,8 @@ public class FormatTests
         var tex = new Cgfx(back.Cgfx).Textures();
         Assert.Equal(["COMMON1", "COMMON2", "COMMON3"], tex.Keys.Order().ToArray());
         Assert.Equal((128, 128, PicaFormat.Rgba8, 5), (tex["COMMON1"].Width, tex["COMMON1"].Height, tex["COMMON1"].Format, tex["COMMON1"].Mips));
-        Assert.True(VcStyle.Supports(back));
         Assert.Throws<InjectorException>(() => Banner.Parse(new byte[200]));
         Assert.Null(Banner.TryParse(new byte[200]));
-    }
-
-    [Fact]
-    public void Vc_banner_swaps_the_pictures_and_keeps_the_template_sound_and_size()
-    {
-        var tpl = Synthetic.VcBanner();
-        using var shot = new SKBitmap(320, 240);
-        using (var c = new SKCanvas(shot)) c.Clear(SKColors.Red);
-        var built = VcStyle.Build(tpl, shot, "A Title", "1999", greenFrame: true);
-        Assert.Equal(tpl.Sound, built.Sound);
-        Assert.Equal(tpl.Cgfx.Length, built.Cgfx.Length);
-        var t = new Cgfx(built.Cgfx).Textures();
-        using var pic = Pica.Decode(built.Cgfx, t["COMMON1"].Offset, 128, 128, PicaFormat.Rgba8);
-        Assert.Equal(255, pic.GetPixel(64, 64).Red);         // the framed picture is in the middle
-        Assert.Equal(0, pic.GetPixel(2, 2).Alpha);            // and the corner is transparent
-        using var preview = VcStyle.Preview(built);
-        Assert.Equal((256, 192), (preview.Width, preview.Height));
-        Assert.NotEqual(tpl.Cgfx, built.Cgfx);
     }
 
     [Fact]
@@ -199,21 +180,6 @@ public class FormatTests
         Assert.Equal(new SKColor(122, 92, 180), gba.GetPixel(66 + 2, 40));            // purple for GBA
         var flat = Banner.FromImage(banner);
         Assert.True(Lz11.Decompress(flat.Build(), 0x88).Length > 0);
-    }
-
-    [Fact]
-    public void Vc_icon_puts_the_picture_on_the_black_square_of_the_template_frame()
-    {
-        using var frame = new SKBitmap(48, 48, SKColorType.Rgba8888, SKAlphaType.Unpremul);
-        using (var c = new SKCanvas(frame)) c.Clear(new SKColor(180, 174, 180));
-        var smdh = Smdh.Build(Fixtures.Smdh(), "a", "b", "c", frame);
-        using var shot = new SKBitmap(320, 240);
-        using (var c = new SKCanvas(shot)) c.Clear(SKColors.Lime);
-        using var icon = VcStyle.Icon(smdh, shot);
-        Assert.Equal((48, 48), (icon.Width, icon.Height));
-        Assert.InRange(icon.GetPixel(24, 24).Green, 240, 255);   // the picture
-        Assert.Equal(new SKColor(0, 0, 0), icon.GetPixel(24, 6)); // black above it
-        Assert.InRange(icon.GetPixel(1, 24).Red, 170, 190);       // the template's frame
     }
 
     [Fact]

@@ -25,12 +25,12 @@ public sealed partial class MainWindow : Window
     private static readonly HttpClient Http = new() { DefaultRequestHeaders = { { "User-Agent", "3ds-injector" } }, Timeout = TimeSpan.FromSeconds(20), MaxResponseContentBufferSize = 8 << 20 };
 
     private readonly AppSettings _settings = AppSettings.Load();
-    private string? _romPath, _templatePath, _lastResult;
+    private string? _romPath, _lastResult;
     private GbaRomInfo? _gba;
     private N64RomInfo? _n64;
     private uint _suggestedId;
     private byte[]? _picture;
-    private bool _templateOk, _titleEdited, _outEdited, _busy, _loading, _pictureFromFolder;
+    private bool _titleEdited, _outEdited, _busy, _loading, _pictureFromFolder;
     private string _autoTitle = "", _autoOut = "";
     private CancellationTokenSource? _preview;
     private readonly BannerAnimator _animator;
@@ -53,7 +53,6 @@ public sealed partial class MainWindow : Window
         ModeN64.IsCheckedChanged += (_, _) => { if (ModeN64.IsChecked == true) SwitchMode(); };
         AboutButton.Click += async (_, _) => await new AboutWindow().ShowDialog(this);
         RomBrowse.Click += async (_, _) => await BrowseRomAsync();
-        TemplateBrowse.Click += async (_, _) => await BrowseTemplateAsync();
         OutBrowse.Click += async (_, _) => await BrowseOutputAsync();
         PictureBrowse.Click += async (_, _) => await BrowsePictureAsync();
         PictureDownload.Click += async (_, _) => await DownloadPictureAsync();
@@ -76,43 +75,8 @@ public sealed partial class MainWindow : Window
         _loading = true;
         if (_settings.Mode == "n64") ModeN64.IsChecked = true;
         _loading = false;
-        if (_settings.GbaTemplate is { } t && File.Exists(t)) SetTemplate(t);
-        if (!_templateOk) SetStatus(TemplateDot, TemplateStatus, "warn", "Looking for a GBA Virtual Console CIA in your Downloads, Documents and Desktop folders...");
         SwitchMode();
         _ = SetLabelFolderAsync(_settings.LabelFolder is { } lf && Directory.Exists(lf) ? lf : null);
-        if (EmbeddedTemplate() is { } built)
-        {
-            // a private build with the template inside: nothing to choose
-            var path = Path.Combine(AppSettings.Folder, "gba-vc-template.cia");
-            Directory.CreateDirectory(AppSettings.Folder);
-            if (!File.Exists(path) || new FileInfo(path).Length != built.Length) File.WriteAllBytes(path, built);
-            SetTemplate(path);
-            TemplateCard.IsVisible = false;
-        }
-        else if (!_templateOk && Environment.GetEnvironmentVariable("INJECTOR_UITEST") != "1") _ = FindTemplateAsync();
-    }
-
-    private static byte[]? EmbeddedTemplate()
-    {
-        using var s = Assembly.GetExecutingAssembly().GetManifestResourceStream("gba-vc-template.cia");
-        if (s is null) return null;
-        using var m = new MemoryStream();
-        s.CopyTo(m);
-        return m.ToArray();
-    }
-
-    /// <summary>Searches the usual folders for a template, so that nobody has to browse for one.</summary>
-    internal async Task FindTemplateAsync(IEnumerable<string>? roots = null)
-    {
-        var found = await Task.Run(() => TemplateFinder.Find(roots ?? TemplateFinder.DefaultRoots()));
-        if (_templateOk) return;   // the user chose one meanwhile
-        if (found is not null)
-        {
-            SetTemplate(found);
-            if (_templateOk) TemplateStatus.Text = $"Found by itself in {Path.GetDirectoryName(found)}. Browse if it is not the one you want. {TemplateStatus.Text}";
-            return;
-        }
-        SetStatus(TemplateDot, TemplateStatus, "", "None found in Downloads, Documents or Desktop: the app's own base and look are used. Choose a GBA Virtual Console CIA of yours (for example one from /cias/gba on your 3DS) for the exact one.");
     }
 
     // ---- state helpers -------------------------------------------------------------------------------------------
@@ -158,11 +122,7 @@ public sealed partial class MainWindow : Window
         SetPicture(null, null);
         SavePanel.IsVisible = gba;
         N64Panel.IsVisible = !gba;
-        GreenFrame.IsChecked = !gba;   // N64 titles get the green frame, GBA ones keep the template's colour
-        TemplateTitle.Text = "GBA Virtual Console CIA (optional)";
-        TemplateHelp.Text = gba
-            ? "Optional. With a GBA Virtual Console CIA of yours the title is built on that known good one and gets its exact 3D banner, sound and icon frame. Without it the app uses its own GBA base and draws a similar banner and icon, with its own jingle. The app never changes the file."
-            : "Optional. With a GBA Virtual Console CIA of yours the banner is the exact Virtual Console one (its 3D model, sound and icon frame). Without it the app draws a similar banner and icon of its own, with its own jingle. The app never changes the file.";
+        GreenFrame.IsChecked = !gba;   // N64 titles get the green frame, GBA ones the purple one
         RomBrowseText.Text = "Browse";
         SaveHint.Text = "";
         _loading = false;
@@ -190,12 +150,6 @@ public sealed partial class MainWindow : Window
         var path = await PickAsync(gba ? "Choose a GBA ROM" : "Choose an N64 ROM", gba ? "GBA ROM" : "N64 ROM",
             gba ? ["*.gba", "*.agb", "*.bin"] : ["*.z64", "*.v64", "*.n64", "*.rom"], _settings.RomFolder);
         if (path is not null) await LoadRomAsync(path);
-    }
-
-    private async Task BrowseTemplateAsync()
-    {
-        var path = await PickAsync("Choose a GBA Virtual Console CIA", "CIA", ["*.cia"], _templatePath is null ? null : Path.GetDirectoryName(_templatePath));
-        if (path is not null) SetTemplate(path);
     }
 
     private async Task BrowsePictureAsync()
@@ -271,26 +225,6 @@ public sealed partial class MainWindow : Window
         _loading = true;
         if (!_titleEdited) { _autoTitle = title; TitleBox.Text = title; }
         _loading = false;
-    }
-
-    /// <summary>Checks and remembers a template CIA (also used by the UI self-test).</summary>
-    internal void SetTemplate(string path)
-    {
-        _templatePath = path;
-        TemplatePath.Text = path;
-        try
-        {
-            var desc = Injection.InspectTemplate(path);
-            _templateOk = true;
-            SetStatus(TemplateDot, TemplateStatus, "good", desc);
-            _settings.GbaTemplate = path;
-        }
-        catch (InjectorException e)
-        {
-            _templateOk = false;
-            SetStatus(TemplateDot, TemplateStatus, "bad", e.Message);
-        }
-        AfterEdit();
     }
 
     private void SetPicture(byte[]? data, string? name)
@@ -417,31 +351,6 @@ public sealed partial class MainWindow : Window
         _preview = new CancellationTokenSource();
         var ct = _preview.Token;
         var inputs = CurrentArt();
-        if (inputs is null)
-        {
-            // no template yet: show the picture itself, so a download or a choice is visibly there
-            IconPreview.Source = null; BannerPreview.Source = null;
-            _animator.SetScene(null);
-            IconCaption.Text = "Choose the template to see the real banner and icon";
-            if (_picture is { } data)
-            {
-                var shot = data;
-                _ = Task.Run(() =>
-                {
-                    try
-                    {
-                        using var bmp = Injector.Core.Art.Images.Decode(shot);
-                        using var icon = Injector.Core.Art.Images.Cover(bmp, 48, 36);
-                        var i = new Bitmap(new MemoryStream(Injector.Core.Art.Images.Png(icon)));
-                        var b = new Bitmap(new MemoryStream(shot));
-                        if (ct.IsCancellationRequested) return;
-                        Dispatcher.UIThread.Post(() => { IconPreview.Source = i; BannerPreview.Source = b; });
-                    }
-                    catch (InjectorException) { }
-                });
-            }
-            return;
-        }
         _ = Task.Run(async () =>
         {
             try
@@ -465,9 +374,9 @@ public sealed partial class MainWindow : Window
         });
     }
 
-    private Injection.ArtInputs? CurrentArt() => new()
+    private Injection.ArtInputs CurrentArt() => new()
     {
-        System = Mode, Title = string.IsNullOrWhiteSpace(TitleBox.Text) ? "Game name" : TitleBox.Text!.Trim(), TemplatePath = _templateOk ? _templatePath : null,
+        System = Mode, Title = string.IsNullOrWhiteSpace(TitleBox.Text) ? "Game name" : TitleBox.Text!.Trim(),
         Picture = _picture, Year = string.IsNullOrWhiteSpace(YearBox.Text) ? null : YearBox.Text!.Trim(), GreenFrame = GreenFrame.IsChecked == true,
         Cartridge = Cartridge.IsChecked == true,
     };
@@ -491,7 +400,7 @@ public sealed partial class MainWindow : Window
             {
                 var req = new GbaRequest
                 {
-                    RomPath = _romPath!, TemplatePath = _templateOk ? _templatePath : null, OutputPath = OutPath.Text!.Trim(), Title = title, UniqueId = id,
+                    RomPath = _romPath!, OutputPath = OutPath.Text!.Trim(), Title = title, UniqueId = id,
                     Save = ChosenSave, Picture = _picture, Year = year, GreenFrame = GreenFrame.IsChecked == true, Cartridge = Cartridge.IsChecked == true,
                 };
                 job = () => Injection.RunGba(req, log);
@@ -502,7 +411,7 @@ public sealed partial class MainWindow : Window
                 {
                     RomPath = _romPath!, OutputPath = OutPath.Text!.Trim(), Title = title, UniqueId = id, BigMemory = BigMem.IsChecked == true,
                     Settings = SettingsBox.Text is { Length: > 0 } s && s != N64Settings.Build() ? s.Replace("\r\n", "\n") : null,
-                    TemplatePath = _templateOk ? _templatePath : null, Picture = _picture, Year = year, GreenFrame = GreenFrame.IsChecked == true,
+                    Picture = _picture, Year = year, GreenFrame = GreenFrame.IsChecked == true,
                     Cartridge = Cartridge.IsChecked == true,
                 };
                 job = () => Injection.RunN64(req, log);
@@ -553,10 +462,8 @@ public sealed partial class MainWindow : Window
     internal string RomStatusText => RomStatus.Text ?? "";
     internal bool UsePicture(byte[] data) { SetPicture(data, "test"); return _picture is not null; }
     internal void ClearPicture() => SetPicture(null, null);
-    internal bool TemplateChosen => _templateOk;
     internal void SetCartridge(bool on) => Cartridge.IsChecked = on;
     internal bool PictureFromFolder => _picture is not null && _pictureFromFolder;
     internal Task UseLabelFolderAsync(string? folder) => SetLabelFolderAsync(folder);
-    internal void ClearTemplate() { _templatePath = null; _templateOk = false; TemplatePath.Text = ""; AfterEdit(); }
     internal bool IconShown => IconPreview.Source is not null && BannerPreview.Source is not null;
 }

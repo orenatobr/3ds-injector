@@ -15,8 +15,8 @@ Menu like any other title. There is a macOS app (Apple silicon) and a Windows ex
 
 **Neither needs a file of yours.** Both can be made from the ROM alone: the app has its own base for a GBA Virtual Console title,
 and draws its own banner and icon in the Virtual Console look (a framed screen and a name plate on the banner model, the icon bevel, and
-its own jingle). The preview shows the banner animated as the HOME Menu will play it: the 3D model turns and, for a cartridge, spins. With a **GBA Virtual Console CIA of yours as the template** (optional) the title is built on that known good one
-and gets its exact 3D banner, sound and icon frame, which belong to Nintendo and are not shipped here.
+its own jingle). The preview shows the banner animated as the HOME Menu will play it: the 3D model turns and, for a cartridge, spins.
+The GBA base is written by the app itself and is **experimental**: see Status.
 
 The window layout, the install scripts and the packaging follow [TeconmoonWiiVCInjector](https://github.com/orenatobr/TeconmoonWiiVCInjector).
 
@@ -39,19 +39,15 @@ blocked by Gatekeeper; the command above avoids that. You can also take the file
 1. Pick **Game Boy Advance** or **Nintendo 64** at the top.
 2. Choose the ROM. The app fills in the name (edit it) and a title ID. The ID is derived from the ROM, so the same game always
    gets the same one and a new CIA replaces the old title instead of adding a copy.
-3. Optionally a template CIA: the app looks for one by itself in Downloads, Documents and Desktop (a path with "gba" in it and
-   the AGB- product code of a GBA title) and remembers it. Choose one yourself if you want the exact Virtual Console look: any GBA
-   Virtual Console CIA with decrypted content works, for example one you made before with another injector or one from
-   `/cias/gba` on your 3DS. The app never changes it.
-4. Optionally a picture for the banner and the icon, and where to save. The preview shows the result.
-5. **Create CIA**. Copy the file to the console and install it with FBI.
+3. Optionally a picture for the banner and the icon, and where to save. The preview shows the result.
+4. **Create CIA**. Copy the file to the console and install it with FBI.
 
 | Option | Where | What it does |
 |---|---|---|
 | Save memory | GBA | Detected from the ROM (SRAM, EEPROM, Flash, clock). EEPROM games do not say if they have 8 or 64 KiB, so 8 KiB is assumed; if saving fails, choose 64 KiB. |
 | 178 MB memory mode | N64 | New 3DS only. ctr64 recommends it for 64 MiB games such as Conker's Bad Fur Day and Pokémon Stadium 2. Checked for you when the ROM is 64 MiB. |
 | Game settings | N64 | `settings.txt` of the game: filter, frame skip, button map and the rest. ctr64 also edits it from its own menu on the console. |
-| Green frame | both | Recolours the frame of the 3D banner from the template's purple to green. On by default for N64, off for GBA. |
+| Green frame | both | Recolours the frame of the banner from purple to green. On by default for N64, off for GBA. |
 | Year | both | Written on the banner plate ("Released: 1998"). Filled in for the games the author already had. |
 | Picture | both | A title screen or box art in PNG or JPEG; without one a placeholder is drawn. **Download** looks the ROM's file name up in [libretro-thumbnails](https://github.com/libretro-thumbnails) on GitHub, only when you press it. |
 | Cartridge labels folder | both | A folder of your own pictures (for example a pack of cartridge labels) named like the ROMs. When the ROM is chosen, the picture with the same name is taken for you; a picture you chose by hand is never replaced. Names are compared ignoring case, region tags and punctuation. Subfolders up to three levels deep are searched. |
@@ -66,7 +62,7 @@ taller than wide on an N64 one).
 
 The cartridge is drawn by the app. The model of a cartridge in the HOME Menu belongs to Nintendo and is not used: the geometry,
 the texture and the turning animation are written by this app into the plain banner model of bannertool (MIT), so nothing of
-Nintendo's is in it. With a GBA template of yours the template's own sound plays; without one the app's jingle does.
+Nintendo's is in it. The sound is the app's own jingle.
 
 ![A GBA and an N64 cartridge at rest, turning and back](docs/screenshots/cartridge.png)
 
@@ -77,24 +73,15 @@ If it misbehaves after installing, delete the title under Settings, Data Managem
 N64 ROMs can be `.z64`, `.v64` or `.n64`. The 31 games the author had already installed keep their old title IDs, names and
 years, so reinstalling one replaces it.
 
-## A build with the template inside
-
-The template cannot be in the public files: it carries Nintendo's banner model, sound and code. For your own use you can build
-the app with your file embedded, and that build never asks for a template:
-
-    TEMPLATE="/path/to/your-gba-vc.cia" bash packaging/macos.sh      # or packaging/windows.sh
-
-Keep that build to yourself.
-
 ## Status
 
 What was checked, and how:
 
 - **GBA**: re-injecting the ROM of a real Virtual Console CIA into that same CIA reproduces it byte for byte (ExeFS, extended
-  header, NCCH, TMD, ticket, meta). The app's own base, used without a template, rebuilds that same title's ROM and footer, its
+  header, NCCH, TMD, ticket, meta). The app's own base rebuilds that same title's ROM and footer, its
   extended header, its IDs and its flags byte for byte (the test compares them with the real CIA). Other ROMs, sizes and save types
   are covered by unit tests with made-up files. **No GBA CIA from this app has been run on a console or in an emulator yet**: the 3DS
-  GBA mode is not emulated by Azahar, so treat the version without a template as experimental until it has been tried.
+  GBA mode is not emulated by Azahar, so treat GBA as experimental until it has been tried.
 - **N64**: re-injecting the ROM of a CIA that ran on a New 3DS reproduces it byte for byte. A CIA made from a different ROM was
   installed in the Azahar emulator and rendered the game. The unit tests, the self test of the engine and the headless self
   test of the window run on every build, on Linux, macOS and Windows.
@@ -106,7 +93,7 @@ forwarders of New Super Ultimate Injector; nor the other systems it supports (NE
 ## What is inside
 
 - `src/Injector.Core`: everything that makes a CIA, in plain C# with no native tools: NCCH, ExeFS, RomFS (the IVFC hash tree),
-  CIA with ticket and TMD, SMDH, the LZ11 compression and CGFX textures of banners, the Virtual Console art, the GBA footer, the ctr64 template. The
+  CIA with ticket and TMD, SMDH, the LZ11 compression and CGFX textures of banners, the app's own banner and icon art, the GBA footer, the ctr64 template. The
   hashes are checked in the tests by a second, independent implementation.
 - `src/Injector.App`: the Avalonia window.
 - `ctr64/`: the ctr64 patch, the script that rebuilds the emulator, and the notes on the GPL source. See [ctr64/README.md](ctr64/README.md).
@@ -128,8 +115,8 @@ You need the .NET 10 SDK.
 
 ## Legal
 
-Bring games you own and dumped yourself. The app contains no game, no BIOS and nothing taken from Nintendo's files. The GBA
-template you choose is read only and never uploaded. The only network request is the optional picture download.
+Bring games you own and dumped yourself. The app contains no game, no BIOS and nothing taken from Nintendo's files. The
+ROM you choose is read only and never uploaded. The only network request is the optional picture download.
 
 ## Credits
 

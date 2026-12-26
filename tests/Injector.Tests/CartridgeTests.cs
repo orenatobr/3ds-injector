@@ -145,14 +145,6 @@ public class CartridgeTests
     }
 
     [Fact]
-    public void A_template_sound_replaces_the_jingle()
-    {
-        using var label = Colors();
-        var banner = CartridgeBanner.Build(CartridgeKind.Gba, label, [1, 2, 3]);
-        Assert.Equal(new byte[] { 1, 2, 3 }, banner.Sound);
-    }
-
-    [Fact]
     public void An_N64_job_with_the_cartridge_option_writes_a_cartridge_banner()
     {
         using var d = new TempDir();
@@ -168,17 +160,17 @@ public class CartridgeTests
     }
 
     [Fact]
-    public void A_GBA_job_with_a_template_and_the_cartridge_option_keeps_the_templates_sound()
+    public void A_GBA_job_with_the_cartridge_option_writes_a_cartridge_banner()
     {
         using var d = new TempDir();
         using var shot = Colors();
         var r = Injection.RunGba(new GbaRequest
         {
-            RomPath = d.File("game.gba", Fixtures.GbaRom(2 << 20, "G", "AAAA", "SRAM_V113")), TemplatePath = d.File("tpl.cia", Fixtures.GbaTemplate()),
+            RomPath = d.File("game.gba", Fixtures.GbaRom(2 << 20, "G", "AAAA", "SRAM_V113")),
             OutputPath = d.File("o.cia"), Title = "My Game", Picture = Images.Png(shot), Cartridge = true,
         });
         var banner = Banner.Parse(Ncch.Parse(Cia.Parse(File.ReadAllBytes(r.Path)).Content).ExeFs.Get("banner"));
-        Assert.Equal(Synthetic.VcBanner().Sound, banner.Sound);
+        Assert.Equal(Jingle(), banner.Sound);
         Assert.Single(Assert.Single(new Cgfx(banner.Cgfx).Models()).Animations);
     }
 
