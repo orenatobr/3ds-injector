@@ -24,8 +24,11 @@ public enum CartridgeKind
 /// </remarks>
 public static class CartridgeBanner
 {
-    /// <summary>Pixels of the label inside the 256x128 texture; the label picture is cropped to this proportion (3:2).</summary>
-    public const int LabelWidth = 192, LabelHeight = 128;
+    /// <summary>Height in pixels of the label inside the 256x128 texture; the picture is cropped to the proportion of the label.</summary>
+    public const int LabelHeight = 128;
+
+    /// <summary>Width in texture pixels of the label region: a GBA label is 3:2, an N64 label is nearly square (taller than wide).</summary>
+    public static int LabelWidthOf(CartridgeKind kind) => kind == CartridgeKind.Gba ? 192 : 112;
 
     /// <summary>The animation: seconds at rest facing the front, then seconds for one turn (30 frames per second in the file).</summary>
     private const float RestFrames = 150, TurnFrames = 60, EndFrames = 300;
@@ -75,8 +78,14 @@ public static class CartridgeBanner
         private static Vector3 Pos(Vertex v) => new(v.X, v.Y, v.Z);
     }
 
-    /// <summary>The outline and label of a cartridge: convex front pieces, the outline to extrude, the label rectangle and the depth.</summary>
-    private sealed record Shape(Vector2[][] Pieces, Vector2[] Outline, Vector2 LabelCenter, Vector2 LabelSize, float Depth, float ConnectorY);
+    /// <summary>
+    /// The outline and label of a cartridge: convex front pieces, the outline to extrude, the label rectangle and the depth. The
+    /// pieces from <c>DarkFrom</c> on get the darker plastic, <c>Marks</c> are thin dark rectangles on the front (centre x, centre y,
+    /// half width, half height).
+    /// </summary>
+    private sealed record Shape(
+        Vector2[][] Pieces, Vector2[] Outline, Vector2 LabelCenter, Vector2 LabelSize, float Depth, float ConnectorY,
+        Vector4[]? Marks = null, float Frame = 0.45f, int FrameCell = CellDark, int DarkFrom = 1);
 
     private static Shape ShapeOf(CartridgeKind kind) => kind == CartridgeKind.Gba
         ? new Shape(
@@ -89,16 +98,30 @@ public static class CartridgeBanner
                 new(10.8f, 6.5f), new(-10.8f, 6.5f), new(-12, 5.3f), new(-12, -5.1f), new(-10.5f, -5.1f),
             ],
             new Vector2(0, 0.6f), new Vector2(14.4f, 9.6f), 3.0f, -6.5f)
+        // N64 Game Pak (116 x 76.6 x 18.5 mm, 17 x 11.2 x 2.7 here), measured on a photo: a flat bottom, a centre column with a
+        // domed top and a nearly square label (half the width, most of the height), two side wings whose top slopes down to rounded
+        // outer corners, thin grooves between them and a small step at the bottom of each wing.
         : new Shape(
             [
-                [new(-8.5f, -4.1f), new(8.5f, -4.1f), new(8.5f, 5.5f), new(7.5f, 6.5f), new(-7.5f, 6.5f), new(-8.5f, 5.5f)],
-                [new(-6.7f, -6.5f), new(6.7f, -6.5f), new(6.7f, -4.1f), new(-6.7f, -4.1f)],
+                [new(-5f, -5.61f), new(5f, -5.61f), new(5f, 5.05f), new(2.5f, 5.47f), new(0, 5.61f), new(-2.5f, 5.47f), new(-5f, 5.05f)],
+                [new(5f, -5.61f), new(8.5f, -5.61f), new(8.5f, 3.2f), new(8.35f, 3.7f), new(7.8f, 4.2f), new(6.6f, 4.7f), new(5f, 4.9f)],
+                [new(-8.5f, -5.61f), new(-5f, -5.61f), new(-5f, 4.9f), new(-6.6f, 4.7f), new(-7.8f, 4.2f), new(-8.35f, 3.7f), new(-8.5f, 3.2f)],
             ],
             [
-                new(-6.7f, -6.5f), new(6.7f, -6.5f), new(6.7f, -4.1f), new(8.5f, -4.1f), new(8.5f, 5.5f),
-                new(7.5f, 6.5f), new(-7.5f, 6.5f), new(-8.5f, 5.5f), new(-8.5f, -4.1f), new(-6.7f, -4.1f),
+                new(-8.5f, -5.61f), new(8.5f, -5.61f), new(8.5f, 3.2f), new(8.35f, 3.7f), new(7.8f, 4.2f), new(6.6f, 4.7f), new(5f, 4.9f),
+                new(5f, 5.05f), new(2.5f, 5.47f), new(0, 5.61f), new(-2.5f, 5.47f), new(-5f, 5.05f), new(-5f, 4.9f),
+                new(-6.6f, 4.7f), new(-7.8f, 4.2f), new(-8.35f, 3.7f), new(-8.5f, 3.2f),
             ],
-            new Vector2(0, 0.9f), new Vector2(12.6f, 8.4f), 3.6f, -6.5f);
+            new Vector2(0, -0.13f), new Vector2(8.2f, 9.27f), 2.7f, -5.61f,
+            Marks:
+            [
+                new(-5f, -0.3f, 0.05f, 5.2f), new(5f, -0.3f, 0.05f, 5.2f),
+                new(-7.87f, -2.4f, 0.64f, 0.05f), new(7.87f, -2.4f, 0.64f, 0.05f),
+                new(-7.23f, -4.0f, 0.05f, 1.6f), new(7.23f, -4.0f, 0.05f, 1.6f),
+            ],
+            Frame: 0.1f,
+            FrameCell: CellSide,
+            DarkFrom: 99);
 
     // The strip beside the label holds four plain colours; a cell is addressed by its index.
     private const int CellFront = 0, CellBack = 1, CellSide = 2, CellDark = 3;
@@ -122,7 +145,7 @@ public static class CartridgeBanner
         for (var n = 0; n < s.Pieces.Length; n++)
         {
             var piece = s.Pieces[n];
-            var frontCell = n == 0 ? CellFront : CellSide; // the connector foot is darker than the body
+            var frontCell = n < s.DarkFrom ? CellFront : CellSide; // the connector foot of a GBA cartridge is darker than the body
             mesh.Polygon(piece.Select(p => At(p, front, CellU(), CellV(frontCell, (top - p.Y) / height))).ToList(), Vector3.UnitZ);
             mesh.Polygon(piece.Select(p => At(p, back, CellU(), CellV(CellBack, (top - p.Y) / height))).ToList(), -Vector3.UnitZ);
         }
@@ -136,17 +159,18 @@ public static class CartridgeBanner
             mesh.Polygon([At(p, front, u, v), At(q, front, u, v), At(q, back, u, v), At(p, back, u, v)], new Vector3(edge.Y, -edge.X, 0));
         }
 
-        // A dark frame under the label, then the label itself a little in front of it.
+        // A frame under the label, then the label itself a little in front of it.
         var half = s.LabelSize / 2;
-        Quad(mesh, s.LabelCenter, half + new Vector2(0.45f), front + 0.04f, At, CellU(), CellV(CellDark, 0.5f));
+        Quad(mesh, s.LabelCenter, half + new Vector2(s.Frame), front + 0.04f, At, CellU(), CellV(s.FrameCell, 0.5f));
+        foreach (var m in s.Marks ?? []) Quad(mesh, new Vector2(m.X, m.Y), new Vector2(m.Z, m.W), front + 0.03f, At, CellU(), CellV(CellDark, 0.5f));
         var l = s.LabelCenter - half;
         var r = s.LabelCenter + half;
         var z = front + 0.1f;
         mesh.Polygon(
         [
             At(new Vector2(l.X, l.Y), z, 0, 1 - (float)LabelHeight / AtlasHeight),
-            At(new Vector2(r.X, l.Y), z, (float)LabelWidth / AtlasWidth, 1 - (float)LabelHeight / AtlasHeight),
-            At(new Vector2(r.X, r.Y), z, (float)LabelWidth / AtlasWidth, 1),
+            At(new Vector2(r.X, l.Y), z, (float)LabelWidthOf(kind) / AtlasWidth, 1 - (float)LabelHeight / AtlasHeight),
+            At(new Vector2(r.X, r.Y), z, (float)LabelWidthOf(kind) / AtlasWidth, 1),
             At(new Vector2(l.X, r.Y), z, 0, 1),
         ], Vector3.UnitZ);
         return mesh;
@@ -166,11 +190,11 @@ public static class CartridgeBanner
         var atlas = new SKBitmap(AtlasWidth, AtlasHeight, SKColorType.Rgba8888, SKAlphaType.Unpremul);
         using var c = new SKCanvas(atlas);
         c.Clear(new SKColor(40, 42, 50));
-        using (var art = Images.Cover(label, LabelWidth, LabelHeight, 0.35))
+        using (var art = Images.Cover(label, LabelWidthOf(kind), LabelHeight, 0.35))
             c.DrawBitmap(art, 0, 0);
 
         // The plastic of an N64 cartridge is a little darker than a GBA one.
-        var k = kind == CartridgeKind.Gba ? 1f : 0.88f;
+        var k = kind == CartridgeKind.Gba ? 1f : 0.8f;
         // Greys only: every channel of a texel is stored in 4 bits, and unequal channels would tint the steps of a gradient.
         Cell(c, CellFront, Scale(204, k), Scale(153, k));
         Cell(c, CellBack, Scale(187, k), Scale(153, k));

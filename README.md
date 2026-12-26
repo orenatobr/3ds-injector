@@ -61,7 +61,8 @@ blocked by Gatekeeper; the command above avoids that. You can also take the file
 
 The label of a real cartridge is publisher art that is not in any public collection the app can fetch (libretro-thumbnails has
 box art, title screens and in-game shots, but no cartridge labels), so the picture is whatever you give it: a file you choose, a
-file in your labels folder, or the box art that Download finds, cropped to the 3:2 shape of the label.
+file in your labels folder, or the box art that Download finds, cropped to the shape of the label (3:2 on a GBA cartridge, nearly square and
+taller than wide on an N64 one).
 
 The cartridge is drawn by the app. The model of a cartridge in the HOME Menu belongs to Nintendo and is not used: the geometry,
 the texture and the turning animation are written by this app into the plain banner model of bannertool (MIT), so nothing of

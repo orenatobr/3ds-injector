@@ -5,6 +5,16 @@ project uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.5.1] - 2026-12-26
+
+### Fixed
+
+- **The N64 cartridge banner looked like a television, not a Game Pak.** It is redrawn from the measurements of a photo of a real
+  cartridge: 17 x 11.2 units (116 x 76.6 mm), a flat bottom, a centre column with a domed top, two side wings whose top slopes
+  down to rounded corners, thin grooves between them and a small step at the bottom of each wing. The label is now nearly square
+  and taller than wide, about half the width of the cartridge, so the box art is cropped to that shape (the GBA label stays 3:2).
+  A test checks the proportion and the domed top.
+
 ## [1.5.0] - 2026-12-26
 
 ### Added

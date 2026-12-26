@@ -109,6 +109,30 @@ public class CartridgeTests
     }
 
     [Fact]
+    public void The_N64_cartridge_has_the_shape_of_a_game_pak()
+    {
+        // Measured on a photo of a real cartridge: 1.5 times as wide as tall, a domed centre column higher than the wings,
+        // and a label that is taller than it is wide.
+        Assert.True(CartridgeBanner.LabelWidthOf(CartridgeKind.N64) < CartridgeBanner.LabelHeight);
+        Assert.True(CartridgeBanner.LabelWidthOf(CartridgeKind.Gba) > CartridgeBanner.LabelHeight);
+
+        using var label = Colors();
+        using var scene = BannerScene.Load(CartridgeBanner.Build(CartridgeKind.N64, label));
+        using var f = scene.Render(0, 640, 480);
+        int left = f.Width, right = -1, top = f.Height, bottom = -1;
+        for (var y = 0; y < f.Height; y++)
+            for (var x = 0; x < f.Width; x++)
+                if (f.GetPixel(x, y).Alpha > 200) { left = Math.Min(left, x); right = Math.Max(right, x); top = Math.Min(top, y); bottom = Math.Max(bottom, y); }
+        double width = right - left + 1, height = bottom - top + 1;
+        Assert.InRange(width / height, 1.4, 1.65);
+
+        int FirstOpaque(int x) { for (var y = 0; y < f.Height; y++) if (f.GetPixel(x, y).Alpha > 200) return y; return -1; }
+        var centre = FirstOpaque((left + right) / 2);
+        var wingEdge = FirstOpaque(left + (int)(width * 0.03));
+        Assert.True(wingEdge - centre > height * 0.12, $"the outer corner of a wing is lower than the middle of the top ({wingEdge} vs {centre})");
+    }
+
+    [Fact]
     public void Banner_round_trips_and_builds_the_same_bytes_every_time()
     {
         using var label = Colors();
